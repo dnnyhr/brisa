@@ -1,0 +1,30 @@
+{
+ "nombre": "Li",
+ "horario": [
+  {
+   "dia": "domingo",
+   "inicio": "00:00",
+   "fin": "23:59",
+   "materia": "Astronomía",
+   "salon": ""
+  }
+ ],
+ "tareas": [
+  {
+   "texto": "Única tarea",
+   "fecha": "2027-01-01",
+   "hecha": false
+  }
+ ],
+ "examenes": [
+  {
+   "materia": "Astronomía",
+   "fecha": "2099-12-31"
+  }
+ ],
+ "formulas": {
+  "Astronomía": [
+   "T² = a³"
+  ]
+ }
+}

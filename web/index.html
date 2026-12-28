@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brisa</title>
+<meta name="description" content="El editor de Brisa, un escritorio para la TI-84 Plus C Silver Edition.">
+<meta name="theme-color" content="#0a5c9c">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="marca/gota.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="editor/estilo.css">
+</head>
+<body>
+<aside class="lado">
+  <a class="salto" href="#hoja">Ir al contenido</a>
+  <img class="logo" src="marca/logo-claro.svg" alt="Brisa" width="150" height="46">
+  <nav id="nav" aria-label="Secciones"></nav>
+  <div id="calculadora" class="calculadora" role="status"></div>
+</aside>
+<main id="hoja" tabindex="-1"><div id="vista"></div></main>
+<aside class="previa" aria-label="Vista previa">
+  <div class="equipo">
+    <canvas id="pantalla" width="320" height="240" tabindex="0" role="img" aria-label="Pantalla de Brisa. Haz clic y usa las flechas, Enter y Escape."></canvas>
+    <div class="teclas" id="teclas"></div>
+  </div>
+  <p id="estado" class="estado" role="status"></p>
+  <details class="fecha"><summary>Ver otro día u otra hora</summary>
+    <div><input id="cuando" type="datetime-local" aria-label="Fecha y hora de prueba"><button id="ahora" type="button">Ahora</button></div></details>
+</aside>
+<div id="aviso" class="aviso" role="status" hidden></div>
+<dialog id="dialogo" aria-labelledby="titulo-dialogo"></dialog>
+<datalist id="materias"></datalist>
+<noscript>Brisa necesita JavaScript.</noscript>
+<script type="module" src="editor/editor.js"></script>
+</body>
+</html>

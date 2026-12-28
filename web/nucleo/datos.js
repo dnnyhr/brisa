@@ -1,0 +1,71 @@
+// Limpia y revisa lo que se escribe en el editor. Nunca lanza errores: devuelve lo que sirve y la lista de lo que falta.
+export const DIAS = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"];
+export const DIAS_LARGOS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+export const TOPES = {clasesPorDia: 7, tareas: 20, examenes: 20, materias: 10, formulas: 20, fotos: 3, formula: 36};
+const CAMBIOS = {"’": "'", "‘": "'", "“": '"', "”": '"', "−": "-", "—": "–", "…": "...", "µ": "μ", "∑": "Σ", "∆": "Δ", "º": "°", "\u00a0": " "};
+
+export const plano = s => String(s ?? "").normalize("NFD").replace(/[^a-z]/gi, "").toLowerCase();
+export function limpiarTexto(s) { return String(s ?? "").normalize("NFC").replace(/[’‘“”−—…µ∑∆º\u00a0]/g, c => CAMBIOS[c]).split(/\s+/).filter(Boolean).join(" "); }
+export function fechaValida(s) {
+  if (!/^\d{4}-\d\d-\d\d$/.test(s ?? "")) return false;
+  const d = new Date(s + "T00:00:00Z"); return !isNaN(d) && d.toISOString().slice(0, 10) === s && s >= "1997-01-01" && s <= "2099-12-31";
+}
+export const horaValida = s => /^([01]\d|2[0-3]):[0-5]\d$/.test(s ?? "");
+
+export const vacio = () => ({formato: 1, ejemplo: false, nombre: "", horario: [], tareas: [], examenes: [], formulas: [], fondo: "Paisaje", fotos: [], paisaje: "", recuerdo: null});
+
+const IMAGEN = /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/;
+// Acepta un respaldo de esta app o el datos.json de versiones anteriores
+export function leerDocumento(j) {
+  if (!j || typeof j !== "object" || Array.isArray(j) || !["horario", "tareas", "examenes", "formulas"].some(k => k in j)) throw Error("Ese archivo no es un respaldo de Brisa.");
+  const d = vacio(), lista = v => Array.isArray(v) ? v.filter(x => x && typeof x === "object") : [], t = v => typeof v === "string" ? v : "";
+  d.ejemplo = j.ejemplo === true; d.nombre = t(j.nombre);
+  d.horario = lista(j.horario).map(c => ({dia: DIAS.includes(plano(c.dia)) ? plano(c.dia) : "lunes", inicio: t(c.inicio), fin: t(c.fin), materia: t(c.materia), salon: t(c.salon)}));
+  d.tareas = lista(j.tareas).map(c => ({texto: t(c.texto), fecha: t(c.fecha), hecha: c.hecha === true}));
+  d.examenes = lista(j.examenes).map(c => ({materia: t(c.materia), fecha: t(c.fecha)}));
+  const f = Array.isArray(j.formulas) ? lista(j.formulas).map(g => [g.materia, g.lineas]) : Object.entries(j.formulas ?? {});
+  d.formulas = f.map(([materia, lineas]) => ({materia: t(materia), lineas: Array.isArray(lineas) ? lineas.map(t) : []}));
+  d.fotos = lista(j.fotos).filter(x => IMAGEN.test(x.imagen ?? "")).slice(0, TOPES.fotos).map(x => ({nombre: t(x.nombre) || "Mi foto", imagen: x.imagen}));
+  if (["Paisaje", "Noche", ...d.fotos.map(x => x.nombre)].includes(j.fondo)) d.fondo = j.fondo;
+  if (j.paisaje === "dibujo" || IMAGEN.test(j.paisaje ?? "")) d.paisaje = j.paisaje;
+  if (Array.isArray(j.recuerdo) && j.recuerdo.every(n => Number.isInteger(n) && n >= 0 && n < 256)) d.recuerdo = j.recuerdo;
+  return d;
+}
+
+export function revisar(d, arte) {
+  const errores = [], anchos = arte.fuentes[1].anchos, falla = (seccion, i, campo, texto, linea) => { errores.push({seccion, i, campo, texto, linea}); return null; };
+  // cabe: puntos disponibles en la pantalla, con la letra en negrita
+  const texto = (valor, cabe, donde, falta) => {
+    const s = limpiarTexto(valor); if (!s) return falta ? falla(...donde, falta) : "";
+    let ancho = 0; for (const c of s) { const k = arte.letras.indexOf(c); if (k < 0) return falla(...donde, `Brisa no puede mostrar «${c}».`); ancho += anchos[k]; }
+    return ancho > cabe ? falla(...donde, "No cabe en la pantalla. Acórtalo un poco.") : s;
+  };
+  const out = {nombre: texto(d.nombre, 160, ["general", 0, "nombre"]) ?? "", horario: [], tareas: [], examenes: [], formulas: []};
+  const porDia = {};
+  d.horario.forEach((c, i) => {
+    const en = campo => ["horario", i, campo], materia = texto(c.materia, 118, en("materia"), "Falta la materia."), salon = texto(c.salon, 68, en("salon"));
+    const a = horaValida(c.inicio) || falla(...en("inicio"), "Falta la hora de inicio."), b = horaValida(c.fin) || falla(...en("fin"), "Falta la hora de fin.");
+    const orden = !a || !b || c.fin > c.inicio || falla(...en("fin"), "Debe terminar después de empezar.");
+    if (materia === null || salon === null || !a || !b || !orden) return;
+    if ((porDia[c.dia] = (porDia[c.dia] ?? 0) + 1) > TOPES.clasesPorDia) return falla(...en("dia"), `Caben ${TOPES.clasesPorDia} clases por día.`);
+    out.horario.push({i, dia: c.dia, inicio: c.inicio, fin: c.fin, materia, salon});
+  });
+  for (const [clave, campo, falta] of [["tareas", "texto", "Falta el texto de la tarea."], ["examenes", "materia", "Falta la materia."]]) d[clave].forEach((t, i) => {
+    const s = texto(t[campo], 220, [clave, i, campo], falta), f = fechaValida(t.fecha) || falla(clave, i, "fecha", t.fecha ? "Esa fecha no parece correcta." : "Falta la fecha.");
+    if (s === null || !f) return;
+    if (out[clave].length >= TOPES[clave]) return falla(clave, i, campo, `Caben ${TOPES[clave]}.`);
+    out[clave].push({i, [campo]: s, fecha: t.fecha, ...(clave === "tareas" ? {hecha: !!t.hecha} : {})});
+  });
+  d.formulas.forEach((g, i) => {
+    const materia = texto(g.materia, 220, ["formulas", i, "materia"], "Falta el nombre de la materia.");
+    const lineas = g.lineas.map((l, k) => { const s = texto(l, 284, ["formulas", i, "linea"]); if (s === null) errores.at(-1).linea = k; else if ([...s].length > TOPES.formula) { falla("formulas", i, "linea", `Caben ${TOPES.formula} signos y tiene ${[...s].length}.`, k); return null; } return s; }).filter(Boolean);
+    if (materia === null) return;
+    if (out.formulas.some(x => x.materia === materia)) return falla("formulas", i, "materia", "Esa materia ya está. Junta sus fórmulas en una sola.");
+    if (out.formulas.length >= TOPES.materias) return falla("formulas", i, "materia", `Caben ${TOPES.materias} materias.`);
+    if (lineas.length > TOPES.formulas) { falla("formulas", i, "materia", `Caben ${TOPES.formulas} fórmulas por materia.`); lineas.length = TOPES.formulas; }
+    out.formulas.push({materia, lineas});
+  });
+  const antes = f => (a, b) => { const x = f(a), y = f(b); return x < y ? -1 : x > y ? 1 : a.i - b.i; };
+  out.horario.sort(antes(c => DIAS.indexOf(c.dia) + c.inicio + c.fin)); out.tareas.sort(antes(t => t.fecha)); out.examenes.sort(antes(t => t.fecha));
+  return {limpio: out, errores};
+}

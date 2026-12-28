@@ -1,0 +1,16 @@
+{
+  "name": "brisa",
+  "version": "1.0.0",
+  "description": "Un escritorio para la TI-84 Plus C Silver Edition, con su editor",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test pruebas/*.test.js",
+    "prueba:mac": "pruebas/app.sh",
+    "mac": "mac/construir.sh"
+  }
+}

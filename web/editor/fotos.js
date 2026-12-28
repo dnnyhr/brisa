@@ -1,0 +1,31 @@
+// Prepara una foto: la recorta a la forma de la pantalla y la guarda pequeña. Al redibujarla se pierden los datos de la cámara (lugar, fecha).
+import {fondoDeFoto} from "../nucleo/fondos.js";
+const listos = new Map();
+async function abrir(url) { const i = new Image(); i.src = url; try { await i.decode(); } catch { throw Error("No pude leer esa imagen. Prueba con una foto JPG o PNG."); } return i; }
+function encajar(origen, w, h, W, H) {
+  let paso = origen, k = Math.max(W / w, H / h), ancho = W / k, alto = H / k, x = (w - ancho) / 2, y = (h - alto) / 2;
+  const lienzo = (a, b) => Object.assign(document.createElement("canvas"), {width: a, height: b});
+  for (;;) {  // de mitad en mitad, para que no salgan bordes dentados
+    const ultimo = ancho <= W * 2, a = ultimo ? W : Math.round(ancho / 2), b = ultimo ? H : Math.round(alto / 2), c = lienzo(a, b), cx = c.getContext("2d", {willReadFrequently: true});
+    cx.imageSmoothingQuality = "high"; cx.fillStyle = "#fff"; cx.fillRect(0, 0, a, b); cx.drawImage(paso, x, y, ancho, alto, 0, 0, a, b);
+    if (ultimo) return c; paso = c; x = y = 0; ancho = a; alto = b;
+  }
+}
+export async function prepararFoto(archivo) {
+  if (archivo.size > 80 * 1024 * 1024) throw Error("Esa foto es demasiado grande.");
+  const url = URL.createObjectURL(archivo);
+  try { const i = await abrir(url); return encajar(i, i.naturalWidth, i.naturalHeight, 640, 480).toDataURL("image/jpeg", .9); } finally { URL.revokeObjectURL(url); }
+}
+// Imagen para el fondo del editor: se achica si hace falta, sin recortarla
+export async function prepararPaisaje(archivo) {
+  const url = URL.createObjectURL(archivo);
+  try { const i = await abrir(url), k = Math.min(1, 2000 / Math.max(i.naturalWidth, i.naturalHeight)), W = Math.round(i.naturalWidth * k), H = Math.round(i.naturalHeight * k); return encajar(i, i.naturalWidth, i.naturalHeight, W, H).toDataURL("image/jpeg", .85); } finally { URL.revokeObjectURL(url); }
+}
+export async function temaDeFoto(foto, arte) {
+  if (!listos.has(foto.imagen)) {
+    const i = await abrir(foto.imagen), d = encajar(i, i.naturalWidth, i.naturalHeight, 320, 240).getContext("2d").getImageData(0, 0, 320, 240).data, rgb = new Uint8Array(230400);
+    for (let k = 0; k < 76800; k++) { rgb[k * 3] = d[k * 4]; rgb[k * 3 + 1] = d[k * 4 + 1]; rgb[k * 3 + 2] = d[k * 4 + 2]; }
+    listos.set(foto.imagen, fondoDeFoto(rgb, arte)); if (listos.size > 6) listos.delete(listos.keys().next().value);
+  }
+  return {nombre: foto.nombre, ...listos.get(foto.imagen)};
+}
