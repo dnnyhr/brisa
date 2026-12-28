@@ -4,7 +4,7 @@ import fs from "node:fs";
 import {execFileSync} from "node:child_process";
 import {ensamblar} from "../web/nucleo/ensamblador.js";
 import {abrirArte} from "../web/nucleo/arte.js";
-import {armar, empacar} from "../web/nucleo/armar.js";
+import {armar, comoEscribir, empacar, empacarFoto} from "../web/nucleo/armar.js";
 import {Calc, TECLAS} from "../web/nucleo/emulador.js";
 import {fondoDeFoto, vista} from "../web/nucleo/fondos.js";
 import {leerDocumento, revisar, vacio, fechaValida, horaValida, limpiarTexto} from "../web/nucleo/datos.js";
@@ -31,12 +31,12 @@ test("el ensamblador produce los bytes del Z80 y rechaza lo que no conoce", () =
   const A = armar(lee("pruebas/datos.json"), {programa, arte, fondo: "Noche"}), V = armar(revisar(vacio(), arte).limpio, {programa, arte}), {bloque, idTareas} = empacar(lee("pruebas/datos.json"), {arte, fondo: "Noche"});
   const abre = (D, antes = () => {}) => { const c = new Calc({...D.paginas}, D.prog, () => T); c.pc = D.inicio; antes(c); let n = 0; do c.step(); while (c.pc !== D.espera && c.done === null && ++n < 3e7); return c; };
   const pasea = (D, antes) => {
-    const c = abre(D, antes), idle = () => { let n = 0; do { c.step(); if (++n > 3e7) throw Error("no termina, en " + c.pc.toString(16)); } while (c.pc !== D.espera && c.pc !== D.salir); }; assert.equal(c.done, null); assert.equal(c.pc, D.espera); c.ram[0][D.ram.anim - 0xC000] = 0; const fotos = [];
+    const c = abre(D, antes), idle = () => { let n = 0; do { c.step(); if (++n > 3e7) throw Error("no termina, en " + c.pc.toString(16)); } while (c.pc !== D.espera && c.pc !== D.teclaN && c.pc !== D.salir); }; assert.equal(c.done, null); assert.equal(c.pc, D.espera); c.ram[0][D.ram.anim - 0xC000] = 0; const fotos = [];
     for (const k of ["ArrowRight", "Enter", "Escape", "ArrowRight", "Enter", "ArrowRight", "Escape", "ArrowDown", "ArrowLeft", "Enter", "ArrowDown", "Enter", "Escape", "ArrowLeft", "Enter", "ArrowDown", "Enter", "ArrowDown", "Escape"]) { c.keys.add(TECLAS[k]); idle(); c.keys.clear(); if (c.pc === D.salir) break; idle(); fotos.push(c.lcd.slice()); }
     return fotos;
   };
   const iguales = (a, b) => a.length === b.length && a.every((f, i) => f.every((v, j) => v === b[i][j])), bien = pasea(A);
-  const danos = {vacia: new Uint8Array(0), "sin marca": bloque.map((v, i) => i ? v : 0), "otro formato": bloque.map((v, i) => i === 2 ? 2 : v), "otra dirección": bloque.map((v, i) => i === 5 ? 0x90 : v), "largo imposible": bloque.map((v, i) => i === 7 ? 0xFF : v)};
+  const danos = {vacia: new Uint8Array(0), "sin marca": bloque.map((v, i) => i ? v : 0), "otro formato": bloque.map((v, i) => i === 2 ? 1 : v), "otra dirección": bloque.map((v, i) => i === 5 ? 0x90 : v), "largo imposible": bloque.map((v, i) => i === 7 ? 0xFF : v)};
 
   test("los datos enviados se ven igual que los que trae la app", () => {
     assert.ok(!iguales(pasea(V), bien)); assert.equal(A.idTareas, idTareas);
@@ -45,16 +45,35 @@ test("el ensamblador produce los bytes del Z80 y rechaza lo que no conoce", () =
   });
   test("unos datos dañados no se usan y no rompen nada", () => { const nada = pasea(V); for (const [n, d] of Object.entries(danos)) assert.ok(iguales(pasea(V, c => c.ponVariable("BrisaDat", d)), nada), n); });
   test("si los datos no caben en la RAM, avisa y deja todo como estaba", () => {
-    const c = abre(V, c => { c.ponVariable("BrisaDat", bloque); const f = 0xF000 - bloque.length + 1; c.ram[1][0x1E05] = f & 255; c.ram[1][0x1E06] = f >> 8; });
+    const c = abre(V, c => { c.ponVariable("BrisaDat", bloque); const f = 0xE8C0 - bloque.length + 1; c.ram[1][0x1E05] = f & 255; c.ram[1][0x1E06] = f >> 8; });
     assert.equal(c.done, 0x44B0); assert.deepEqual([c.p7, c.pf, c.p20, c.sp], [0x81, 0, 0, 0xFFF0]);
-    const justo = abre(V, c => { c.ponVariable("BrisaDat", bloque); const f = 0xF000 - bloque.length - 1; c.ram[1][0x1E05] = f & 255; c.ram[1][0x1E06] = f >> 8; }); assert.equal(justo.done, null);
+    const justo = abre(V, c => { c.ponVariable("BrisaDat", bloque); const f = 0xE8C0 - bloque.length - 1; c.ram[1][0x1E05] = f & 255; c.ram[1][0x1E06] = f >> 8; }); assert.equal(justo.done, null);
+  });
+  // La misma foto, metida en el programa como un fondo más, sirve de referencia
+  test("la foto enviada se ve idéntica en todas las pantallas, esté donde esté en la Flash", () => {
+    const rgb = Uint8Array.from({length: 230400}, (_, i) => { const x = Math.floor(i / 3) % 320, y = Math.floor(i / 960); return [x * .8, y, (x ^ y) & 255][i % 3]; }), f = {nombre: "Gato", ...fondoDeFoto(rgb, arte)}, foto = empacarFoto(f, arte), otra = empacarFoto({...f, paginas: f.paginas.map(p => p.map(v => 254 - v))}, arte);
+    const l = lee("pruebas/datos.json"), dentro = armar(l, {programa, arte: {...arte, temas: [arte.temas[0], f]}, fondo: "Gato"}), fuera = armar(l, {programa, arte, fondo: "Gato"}), sin = pasea(fuera);
+    const teclas = ["ArrowRight", "ArrowDown", "Enter", "ArrowDown", "Escape", "ArrowLeft", "Enter", "ArrowUp", "Escape", "F2", "Escape", "F1", "ArrowDown", "Escape", "m", "ArrowDown", "Escape"];
+    const anda = (D, antes) => { const c = abre(D, antes), fotos = [], idle = () => { do c.step(); while (c.pc !== D.espera); }; for (const k of teclas) { c.keys.add(TECLAS[k]); idle(); c.keys.clear(); idle(); fotos.push(c.lcd.slice()); } return fotos; }, bien = anda(dentro);
+    for (const p of [0x20, 0x7C, 0x90]) assert.ok(iguales(anda(fuera, c => c.ponFoto(foto, p)), bien), `con animaciones, desde la página ${p.toString(16)}`);
+    assert.ok(iguales(pasea(fuera, c => c.ponFoto(foto)), pasea(dentro)), "sin animaciones"); assert.ok(!iguales(sin, pasea(dentro)));
+    const rota = cambia => c => { const t = foto.trozos.map(x => ({...x})); cambia(t); c.ponFoto({trozos: t}); };
+    for (const [n, cambia] of [["falta uno", t => t.splice(7, 1)], ["falta la ficha", t => t.pop()], ["mezcla de dos fotos", t => { t[4] = otra.trozos[4]; }], ["trozos cambiados", t => { [t[2].datos, t[3].datos] = [t[3].datos, t[2].datos]; }], ["vacío", t => { t[0].datos = new Uint8Array(0); }]]) assert.ok(iguales(pasea(fuera, rota(cambia)), sin), n);
+    assert.ok(iguales(pasea(fuera, c => { c.ponFoto(foto); c.ponVariable("BrisaFD", foto.trozos[3].datos.slice(0, 400)); }), sin), "un trozo sin archivar");
+  });
+  test("al llegar otra foto con el mismo nombre se vuelve a mostrar, aunque se hubiera elegido otro fondo", () => {
+    const f = (nombre, s) => empacarFoto({nombre, ...fondoDeFoto(Uint8Array.from({length: 230400}, (_, i) => i * s >> 6 & 255), arte)}, arte), D = armar(lee("pruebas/datos.json"), {programa, arte, fondo: "Gato"}), tema = c => c.ram[0][D.ram.tema - 0xC000], sal = c => { c.keys.add(TECLAS.Escape); c.run(1e6); c.keys.clear(); c.run(8e6); return c.variable("BrisaAju"); };
+    let c = abre(D, c => c.ponFoto(f("Gato", 3))); assert.equal(tema(c), 2); c.ram[0][D.ram.tema - 0xC000] = 1; const cfg = sal(c);
+    c = abre(D, c => { c.ponFoto(f("Gato", 3)); c.ponVariable("BrisaAju", cfg); }); assert.equal(tema(c), 1, "respeta lo elegido allá");
+    c = abre(D, c => { c.ponFoto(f("Gato", 5)); c.ponVariable("BrisaAju", cfg); }); assert.equal(tema(c), 2, "foto nueva");
+    const conFoto = sal(c); c = abre(D, c => c.ponVariable("BrisaAju", conFoto)); assert.equal(tema(c), 0, "sin la foto vuelve al primero");
   });
   test("al llegar datos nuevos usa su fondo y sus marcas; si no cambian, respeta lo de la calculadora", () => {
-    const sal = c => { c.keys.add(TECLAS.Escape); c.run(1e6); c.keys.clear(); c.run(5e6); return c.variable("BrisaCfg"); }, v = (c, n) => c.ram[0][A.ram[n] - 0xC000], pon = b => c => c.ponVariable("BrisaDat", b);
+    const sal = c => { c.keys.add(TECLAS.Escape); c.run(1e6); c.keys.clear(); c.run(5e6); return c.variable("BrisaAju"); }, v = (c, n) => c.ram[0][A.ram[n] - 0xC000], pon = b => c => c.ponVariable("BrisaDat", b);
     let c = abre(V, pon(bloque)); assert.equal(v(c, "tema"), 1); c.ram[0][V.ram.tema - 0xC000] = 0; c.ram[0][V.ram.hechas - 0xC000] ^= 1; const marca = v(c, "hechas"), cfg = sal(c); assert.equal(cfg[2] | cfg[3] << 8, idTareas);
-    c = abre(V, c => { pon(bloque)(c); c.ponVariable("BrisaCfg", cfg); }); assert.equal(v(c, "tema"), 0); assert.equal(v(c, "hechas"), marca);
+    c = abre(V, c => { pon(bloque)(c); c.ponVariable("BrisaAju", cfg); }); assert.equal(v(c, "tema"), 0); assert.equal(v(c, "hechas"), marca);
     const l = lee("pruebas/datos.json"); l.tareas = l.tareas.map((t, i) => ({...t, hecha: i === 1})); const otro = empacar(l, {arte, fondo: "No está"}).bloque;
-    c = abre(V, c => { pon(otro)(c); c.ponVariable("BrisaCfg", cfg); }); assert.equal(v(c, "tema"), 0); assert.deepEqual([...c.ram[0].slice(V.ram.hechas - 0xC000, V.ram.hechas - 0xC000 + 3)], [0, 1, 0]);
+    c = abre(V, c => { pon(otro)(c); c.ponVariable("BrisaAju", cfg); }); assert.equal(v(c, "tema"), 0); assert.deepEqual([...c.ram[0].slice(V.ram.hechas - 0xC000, V.ram.hechas - 0xC000 + 3)], [0, 1, 0]);
   });
 }
 
@@ -70,12 +89,15 @@ test("lo incompleto o lo que no cabe se avisa y no llega a Brisa", () => {
   assert.match(textos({horario: Array(8).fill(clase)}, "horario")[0], /Caben 7/);
   assert.match(textos({tareas: [{texto: "😀", fecha: "2027-01-01"}]}, "tareas")[0], /no puede mostrar/);
   assert.match(textos({tareas: [{texto: "M".repeat(60), fecha: "2027-01-01"}]}, "tareas")[0], /No cabe/);
-  assert.match(textos({formulas: [{materia: "A", lineas: ["i".repeat(37)]}]}, "formulas")[0], /Caben 36/);
+  const cuando = "2027-01-01"; assert.deepEqual(textos({pendientes: [{tipo: "", detalle: "x", fecha: cuando}]}, "pendientes"), ["Falta el tipo."]); assert.deepEqual(textos({pendientes: [{tipo: "Expo", detalle: "", fecha: cuando}]}, "pendientes"), []); assert.match(textos({pendientes: [{tipo: "Presentaciones", detalle: "", fecha: cuando}]}, "pendientes")[0], /no cabe/);
+  assert.deepEqual(textos({notas: [{texto: "a".repeat(999)}]}, "notas"), []); assert.match(textos({notas: [{texto: "a".repeat(1000)}]}, "notas")[0], /Caben 999/); assert.match(textos({notas: [{texto: " \n "}]}, "notas")[0], /vacía/); assert.match(textos({notas: [{texto: "a\n😀"}]}, "notas")[0], /no puede mostrar/);
   const r = revisar({...vacio(), tareas: [{texto: "", fecha: ""}, {texto: "Bien", fecha: "2027-01-01"}]}, arte); assert.deepEqual(r.limpio.tareas.map(t => [t.i, t.texto]), [[1, "Bien"]]);
 });
 
 test("los respaldos: formato anterior, basura y datos raros", () => {
-  assert.deepEqual(leerDocumento({formulas: {Álgebra: ["a"]}}).formulas, [{materia: "Álgebra", lineas: ["a"]}]);
+  assert.deepEqual(leerDocumento({formulas: {Álgebra: ["a"]}}).notas, [{texto: "Álgebra\na"}]);
+  const v = JSON.parse(leer("pruebas/datos-1.2.json")), n = leerDocumento(v), materias = Array.isArray(v.formulas) ? v.formulas.map(f => f.materia) : Object.keys(v.formulas); assert.deepEqual(revisar(n, arte).errores, []); assert.deepEqual(n.pendientes.map(p => [p.tipo, p.detalle, p.fecha]), v.examenes.map(e => ["Prueba", e.materia, e.fecha])); assert.deepEqual(n.notas.map(x => x.texto.split("\n")[0]), materias);
+  const con = leerDocumento({notas: [{texto: "a", casilla: "C", copia: "b"}, {texto: "c", casilla: "Z", copia: "d"}], borradas: [{casilla: "D", copia: "e"}, {casilla: 5}]}); assert.deepEqual([con.notas, con.borradas], [[{texto: "a", casilla: "C", copia: "b"}, {texto: "c"}], [{casilla: "D", copia: "e"}]]);
   for (const x of [null, [], 3, "x", {}]) assert.throws(() => leerDocumento(x), /respaldo/);
   const d = leerDocumento({horario: [null, 5, {dia: "Miércoles"}], tareas: "x", fotos: [{nombre: "a", imagen: "https://ejemplo.com/a.png"}], paisaje: "javascript:x", fondo: "No existe", recuerdo: [999]});
   assert.equal(d.horario[0].dia, "miercoles"); assert.deepEqual([d.tareas, d.fotos, d.paisaje, d.fondo, d.recuerdo], [[], [], "", "Paisaje", null]);
@@ -84,7 +106,9 @@ test("los respaldos: formato anterior, basura y datos raros", () => {
 test("una foto se vuelve un fondo que Brisa puede usar", () => {
   const rgb = new Uint8Array(230400).map((_, i) => (i * 7 + (i >> 9)) & 255), t = {nombre: "Foto", ...fondoDeFoto(rgb, arte)};
   assert.equal(t.paleta.length, 256); assert.deepEqual(t.paginas.map(p => p.length), arte.temas[0].paginas.map(p => p.length)); assert.throws(() => fondoDeFoto(new Uint8Array(3), arte));
-  const r = armar(revisar(vacio(), arte).limpio, {programa, arte, fotos: [t], fondo: "Foto"}); assert.deepEqual(r.temas, ["Paisaje", "Noche", "Foto"]);
+  const {trozos} = empacarFoto(t, arte); assert.equal(trozos.length, 19); assert.deepEqual(trozos.map(x => x.nombre).sort(), trozos.map(x => x.nombre)); assert.ok(trozos.every(x => x.nombre.length <= 8 && x.datos.length <= 8197));
+  assert.deepEqual(t.paginas.map((_, k) => [...trozos[2 * k].datos.slice(5), ...trozos[2 * k + 1].datos.slice(5)]), t.paginas.map(p => [...p]));
+  assert.deepEqual(armar(revisar(vacio(), arte).limpio, {programa, arte, fondo: "Foto"}).temas, ["Paisaje", "Noche"], "la foto no va en el programa");
 });
 
 test("una foto de fondo blanco no deja páginas que empiecen con FFh", () => {
@@ -96,14 +120,17 @@ test("una foto de fondo blanco no deja páginas que empiecen con FFh", () => {
 test("cabe el máximo de todo", () => {
   const d = vacio(), dias = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"]; d.nombre = "Maximiliano";
   dias.forEach((dia, k) => { for (let i = 0; i < 7; i++) d.horario.push({dia, inicio: `${10 + i}:00`, fin: `${10 + i}:50`, materia: `Materia ${k}${i}`, salon: `S-${k}${i}`}); });
-  for (let i = 0; i < 20; i++) { d.tareas.push({texto: `Tarea con nombre largo ${i}`, fecha: "2027-01-01"}); d.examenes.push({materia: `Examen de algo ${i}`, fecha: "2027-01-01"}); }
-  for (let i = 0; i < 10; i++) d.formulas.push({materia: `Materia ${i}`, lineas: Array.from({length: 20}, (_, k) => `${i}${k}`.padEnd(36, "i"))});
+  for (let i = 0; i < 20; i++) { d.tareas.push({texto: `Tarea con nombre largo ${i}`, fecha: "2027-01-01"}); d.pendientes.push({tipo: `Tipo ${i}`, detalle: `Descripción de algo ${i}`, fecha: "2027-01-01"}); d.notas.push({texto: "i".repeat(999)}); }
   const {limpio, errores} = revisar(d, arte); assert.deepEqual(errores, []); const r = armar(limpio, {programa, arte}); assert.ok(r.bytes <= 16384 && r.bloque.length <= 0x3000, `${r.bytes} ${r.bloque.length}`);
 });
 
 test("el ejemplo es válido y la app sin conexión guarda todos los archivos", () => {
-  const e = JSON.parse(leer("web/ejemplo.json")); for (const x of [...e.tareas, ...e.examenes]) { assert.match(x.fecha, /^\+\d+$/); x.fecha = "2027-01-01"; }
+  const e = JSON.parse(leer("web/ejemplo.json")); for (const x of [...e.tareas, ...e.pendientes]) { assert.match(x.fecha, /^\+\d+$/); x.fecha = "2027-01-01"; }
   assert.deepEqual(revisar(leerDocumento(e), arte).errores, []);
   const lista = JSON.parse(/const ARCHIVOS = (\[[^\]]*\])/.exec(leer("web/sw.js"))[1]).sort(), hay = fs.readdirSync(new URL("web", raiz), {recursive: true, withFileTypes: true}).filter(f => f.isFile() && !f.name.startsWith(".") && f.name !== "sw.js").map(f => (f.parentPath + "/" + f.name).split("/web/").at(-1)).sort();
   assert.deepEqual(lista, hay);
+});
+
+test("cada letra de Brisa se puede escribir en la calculadora, y dice cómo", () => {
+  const no = [...arte.letras].filter(l => !comoEscribir(l)); console.log("       sin tecla: " + no.join(" ")); for (const l of "aAñÑ 0123456789áéíóúü¿?¡!@#%()[]{}<>=+-×÷*/.,;:'\"_²³√π∞") { const q = comoEscribir(l); assert.ok(q, l); assert.ok(q.capa < 3 && q.vueltas < 5); }
 });

@@ -2,31 +2,53 @@
 
 Brisa corre como aplicación en una TI-84 Plus C Silver Edition real (sistema 4.2) desde el 28 de diciembre de 2026. Aquí está qué se comprobó y qué falta.
 
-## Lo que ya se comprobó
+## Lo que ya se comprobó en la calculadora real
 
-En la calculadora real: el sistema acepta la aplicación firmada, de 33 páginas (tres fondos), y Brisa se usa completa. Antes, con un programa de prueba aparte, se midieron los comandos de la pantalla (puertos 10h y 11h), el reloj (45h a 48h), los valores con que el sistema deja la pantalla y la memoria, y dónde hay RAM libre.
+- El sistema acepta la aplicación firmada y Brisa se abre y se usa. Se instalaron las versiones 1.2, 1.3 y 1.4.0.
+- Los datos y las notas enviados desde el editor llegan completos: al leerlos de vuelta son iguales. Las tareas marcadas en la calculadora vuelven al editor.
+- Con un programa de prueba aparte se midieron los comandos de la pantalla (puertos 10h y 11h), el reloj (45h a 48h), los valores con que el sistema deja la pantalla y la memoria, y dónde hay RAM libre.
+
+## Lo que falló ahí y se corrigió en la 1.4.1
+
+Estas correcciones pasan en los emuladores, y falta repetirlas en la calculadora.
+
+| Qué pasaba | Por qué | Ahora |
+|---|---|---|
+| F2 a F5 se movían como flechas | Las líneas del teclado tardan en soltarse, y Brisa leía el grupo siguiente demasiado pronto | Espera cerca del triple de lo que usa [KnightOS](https://github.com/KnightOS/kernel) entre un grupo y otro |
+| Una letra salía repetida | Al soltarla, la tecla rebota, y se contaba como otro toque | Una tecla se da por suelta tras 30 ms sin ningún contacto |
+| No encendía directo en Brisa | Usaba una llamada del sistema que no está documentada | Brisa duerme la pantalla y el procesador por su cuenta, y despierta con ON |
+
+Los emuladores ahora imitan las líneas lentas y los rebotes: con el programa anterior, las pruebas fallan igual que la calculadora.
+
+## Lo que se comprobó en emuladores
 
 En dos emuladores (el propio y el núcleo de [Wabbitemu](https://github.com/sputt/wabbitemu)), con la aplicación ya firmada:
 
 - cada pantalla sale idéntica, pixel por pixel;
 - funciona en cualquier página de la Flash;
-- solo escribe en su propia RAM y al salir deja todo como estaba.
+- solo escribe en su propia RAM y al salir deja todo como estaba;
+- escribe, archiva y borra notas, y se apaga y enciende con ON.
 
-Ninguno de los dos lleva el sistema de Texas Instruments: las cuatro llamadas que Brisa le hace están imitadas.
+Ninguno de los dos lleva el sistema de Texas Instruments: las llamadas que Brisa le hace están imitadas.
 
 ## Cómo queda en la calculadora
 
 | Qué | Cómo |
 |---|---|
 | Páginas de Flash | La primera lleva el encabezado y el programa; las demás, letras e imágenes. En la memoria van hacia abajo, y Brisa averigua al abrir dónde quedó. |
-| Tamaño | Unos 390 KB con los dos fondos incluidos, y unos 150 KB más por cada foto. |
-| RAM | F000h a F21Ch, y tus datos justo antes (cerca de 1 KB), en la zona libre entre `FPS` y `OPS`. Si no hay sitio, avisa con el error de memoria del sistema y no empieza. |
-| Lo que recuerda | Las tareas marcadas, el fondo y los ajustes van en la variable `BrisaCfg`. Si está archivada, no la toca. |
-| Reposo | Tras cinco minutos sin teclas sale sola, y el sistema apaga la calculadora como siempre. |
+| Tamaño | Unos 390 KB con los dos fondos incluidos. Tu foto va aparte, en unos 137 KB del archivo. |
+| RAM | E8C0h a F33Bh, y tus datos justo antes (cerca de 1 KB), en la zona libre entre `FPS` y `OPS`. Si no hay sitio, avisa con el error de memoria del sistema y no empieza. |
+| Lo que recuerda | Las tareas marcadas, el fondo y los ajustes van en la variable `BrisaAju`. Si está archivada, no la toca. |
+| Notas | Cada una es una variable archivada, de `BrisaNA` a `BrisaNT`. |
+| Reposo | Tras cinco minutos sin teclas se apaga, y al encenderla vuelve a Brisa. Si quitas el encendido directo en Ajustes, sale sola y el sistema la apaga como siempre. |
 
 ## Lo que falta comprobar
 
-- El botón «Enviar a la calculadora» con una calculadora real. Los bytes son los mismos que manda un programa aparte que ya funcionó con ella.
+- Las tres correcciones de la 1.4.1.
+- Escribir, guardar y borrar notas en la calculadora, y que esos cambios lleguen al editor.
+- Los niveles de la batería: se supone que el sistema da un número de 0 a 4.
+- Que Brisa muestre los datos enviados.
+- Enviar una foto a la calculadora real, y cambiarla por otra. Al reemplazar variables archivadas, el sistema puede tener que reorganizar la Flash, y eso no se ha visto por USB.
 - Instalar Brisa desde el editor, que aún no lo ofrece.
 
 ## Enviar tus datos
@@ -34,14 +56,26 @@ Ninguno de los dos lleva el sistema de Texas Instruments: las cuatro llamadas qu
 El programa trae unos datos de fábrica, pero si encuentra la variable `BrisaDat` usa esos. Por eso cambiar tu horario no obliga a instalar Brisa otra vez. El botón hace esto, en orden:
 
 1. Lista lo que hay en la calculadora. Si Brisa no está, se detiene sin escribir nada.
-2. Lee `BrisaCfg` y pasa al editor las tareas que marcaste allá desde el último envío.
+2. Lee `BrisaAju` y pasa al editor las tareas que marcaste allá desde el último envío.
 3. Revisa que quede RAM libre: para la variable, para la copia que Brisa hace al abrir y un margen.
-4. Escribe `BrisaDat`, la vuelve a leer y compara. No escribe ninguna otra variable.
-5. Pone el reloj con la hora de tu equipo.
+4. Escribe `BrisaDat`, la vuelve a leer y compara.
+5. Pone el reloj con la hora de tu equipo, y lo lee para confirmarlo.
+6. Iguala las notas de los dos lados y lee de vuelta cada una que escribe.
+7. Si tu fondo es una foto y la calculadora no tiene esa misma, la envía.
+
+No escribe ninguna otra variable. Si la última Brisa que abriste en la calculadora es anterior a la 1.4, manda los datos y avisa que esa no los lee, sin enviar notas ni foto.
+
+Una nota que escribiste en la calculadora nunca se pisa: si la misma cambió en los dos lados, quedan las dos.
 
 Al abrir, Brisa revisa la marca, el formato y el tamaño de `BrisaDat` antes de copiarla a la RAM. Si está dañada, usa los datos de fábrica. También la lee si la archivas.
 
-Las fotos no viajan así: son unos 150 KB cada una y van dentro del programa.
+## La foto de fondo
+
+Una foto no cabe en la RAM, así que va al archivo en 19 variables, de `BrisaFA` a `BrisaFS`: 18 trozos de hasta 8 KB y una ficha con la paleta y el nombre. Todas llevan la misma huella. Brisa solo usa la foto si están las 19, archivadas y con la misma huella; si no, muestra Paisaje.
+
+Al cambiar de foto, el editor primero anula la ficha anterior y escribe la nueva de última. Así, si el envío se corta, no queda una mezcla de dos fotos que parezca entera. La calculadora guarda una foto a la vez.
+
+Brisa lee los puntos directo de la Flash, fila por fila. Abrir tarda 0,8 s en lugar de 0,6 s.
 
 El protocolo está en `web/editor/usb.js`, sin dependencias, y es el mismo para la app de Mac y el navegador. En la app los bytes pasan por `mac/Enlace.swift`, y en el navegador por WebUSB.
 

@@ -22,11 +22,11 @@ lo que escribes ──► datos.js ──► armar.js ──► páginas de memo
 
 | Página | Contenido |
 |---|---|
-| 10h | Programa, tablas y tus datos |
+| 10h | Programa y tablas |
 | 11h y 12h | Letras normal y negrita |
 | 13h | Pasos de las animaciones |
-| 14h | Fórmulas |
-| 15h | Menú |
+| 14h | Los datos de fábrica |
+| 15h | Menú, letras del teclado y valores para encender la pantalla |
 | 16h en adelante | Nueve páginas por fondo |
 
 Los números son provisionales: en la calculadora los decide el sistema.
@@ -36,9 +36,9 @@ Los números son provisionales: en la calculadora los decide el sistema.
 | | |
 |---|---|
 | Clases por día | 7 |
-| Tareas y exámenes | 20 de cada uno |
-| Fórmulas | 10 materias, 20 por materia, 36 signos cada una |
-| Fotos | 3 |
+| Tareas y pendientes | 20 de cada uno |
+| Notas | 20, de hasta 999 signos |
+| Fotos en el editor | 3 (en la calculadora, 1) |
 
 ## Lo que se guarda
 

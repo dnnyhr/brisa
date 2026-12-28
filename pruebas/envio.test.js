@@ -3,19 +3,21 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {abrirArte} from "../web/nucleo/arte.js";
-import {empacar, claveDe, ramNecesaria, MARCA_RECUERDO, MARCA_ANTERIOR, LARGO_RECUERDO} from "../web/nucleo/armar.js";
+import {empacar, empacarFoto, claveDe, empacarNota, leerNota, ramNecesaria, MARCA_RECUERDO, LARGO_RECUERDO} from "../web/nucleo/armar.js";
 import {leerDocumento, revisar} from "../web/nucleo/datos.js";
+import {fondoDeFoto} from "../web/nucleo/fondos.js";
 import {Enlace, APP, APPVAR, P} from "../web/editor/usb.js";
 import {enviar, explicar, marcasNuevas} from "../web/editor/enviar.js";
 import {abrirEnlace} from "../web/editor/calculadora.js";
 import {calculadoraFalsa} from "./calculadora-falsa.js";
 const lee = f => JSON.parse(fs.readFileSync(new URL(f, import.meta.url))), arte = abrirArte(lee("../web/nucleo/arte.json"));
 const brisa = {nombre: "Brisa   ", tipo: APP, bytes: 540672, archivada: true}, otra = {nombre: "OTRA", tipo: APPVAR, datos: new Uint8Array(400), archivada: true};
-const recuerdo = (id, marcas, marca = MARCA_RECUERDO) => { const r = new Uint8Array(LARGO_RECUERDO); r.set([marca & 255, marca >> 8, id & 255, id >> 8]); r.set(marcas.map(Number), 9); return {nombre: "BrisaCfg", tipo: APPVAR, datos: r}; };
-function persona() {
-  const doc = leerDocumento(lee("datos.json")); doc.fondo = "Noche"; const x = {doc, avances: []};
-  x.op = {arte, get fondo() { return doc.fondo; }, get enviado() { return doc.enviado; }, revisado: () => revisar(doc, arte).limpio, poner: cs => { for (const [i, h] of cs) doc.tareas[i].hecha = h; }, reloj: () => 947000000, avance: t => x.avances.push(t)};
-  x.manda = async c => { const e = await abrirEnlace(c.abrir, 0); try { const r = await enviar(e, {...x.op}); doc.enviado = r.enviado; return r; } finally { await e.cerrar(); } };
+const recuerdo = (id, marcas, marca = MARCA_RECUERDO) => { const nueva = marca === MARCA_RECUERDO, r = new Uint8Array(nueva ? LARGO_RECUERDO : 29); r.set([marca & 255, marca >> 8, id & 255, id >> 8]); r.set(marcas.map(Number), nueva ? 10 : 9); return {nombre: nueva ? "BrisaAju" : "BrisaCfg", tipo: APPVAR, datos: r}; }, MARCA_ANTERIOR = 0x4232;
+const notaEn = (casilla, texto) => ({nombre: "BrisaN" + casilla, tipo: APPVAR, datos: empacarNota(texto, arte), archivada: true}), notasDe = c => Object.fromEntries(c.variables.filter(v => /^BrisaN[A-T]$/.test(v.nombre)).map(v => [v.nombre[6], leerNota(v.datos, arte)]).sort());
+function persona(notas = []) {
+  const doc = leerDocumento(lee("datos.json")); doc.notas = notas.map(texto => ({texto})); doc.fondo = "Noche"; const x = {doc, avances: []};
+  x.op = {arte, get fondo() { return doc.fondo; }, get enviado() { return doc.enviado; }, documento: () => doc, revisado: () => revisar(doc, arte).limpio, poner: cs => { for (const [i, h] of cs) doc.tareas[i].hecha = h; }, reloj: () => 947000000, avance: t => x.avances.push(t)};
+  x.manda = async (c, foto = null) => { const e = await abrirEnlace(c.abrir, 0); try { const r = await enviar(e, {...x.op, foto}); doc.enviado = r.enviado; return r; } finally { await e.cerrar(); } };
   x.bloque = () => empacar(revisar(doc, arte).limpio, {arte, fondo: doc.fondo}); return x;
 }
 
@@ -48,12 +50,36 @@ test("recuerdos de otros datos, de otro tamaño o de otra versión", () => {
 });
 test("avisa de una Brisa anterior y trae lo marcado en ella", async () => {
   const x = persona(), t = x.op.revisado().tareas, c = calculadoraFalsa({variables: [brisa, recuerdo(x.bloque().idTareas, t.map(y => !y.hecha), MARCA_ANTERIOR)]}), r = await x.manda(c);
-  assert.equal(r.anterior, true); assert.equal(r.traidas, t.length);
+  assert.equal(r.anterior, true); assert.equal(leerDocumento({...x.doc}).enviado.anterior, true); assert.equal(r.traidas, t.length);
 });
 test("sin Brisa o sin memoria no escribe nada", async () => {
   const x = persona(); let c = calculadoraFalsa({variables: [otra]}); await assert.rejects(x.manda(c), /no tiene Brisa/); assert.deepEqual([c.escrito, c.abiertas], [[], 0]);
   const pide = ramNecesaria(x.bloque().bloque.length); c = calculadoraFalsa({variables: [brisa], ram: pide - 1}); await assert.rejects(x.manda(c), /faltan 1 bytes/); assert.deepEqual([c.escrito, c.reloj, x.doc.enviado], [[], null, null]);
   await x.manda(calculadoraFalsa({variables: [brisa], ram: pide}));
+});
+const rgb = semilla => Uint8Array.from({length: 230400}, (_, i) => i * semilla >> 5 & 255), hazFoto = (nombre, semilla) => empacarFoto({nombre, ...fondoDeFoto(rgb(semilla), arte)}, arte), gato = hazFoto("Gato", 3), perro = hazFoto("Perro", 5);
+const enCalc = (c, f) => f.trozos.every(t => { const v = c.variables.filter(v => v.nombre === t.nombre); return v.length === 1 && v[0].archivada && Buffer.compare(v[0].datos, t.datos) === 0; });
+test("la foto viaja completa, no se repite si ya está, y se puede cambiar por otra", async () => {
+  const c = calculadoraFalsa({variables: [brisa, otra]}), x = persona(); x.doc.fondo = "Gato"; let r = await x.manda(c, gato);
+  assert.equal(gato.trozos.length, 19); assert.ok(gato.trozos.every(t => t.datos.length <= 8197)); assert.ok(enCalc(c, gato)); assert.equal(r.enviado.clave, claveDe(x.bloque().bloque, gato)); assert.ok(x.avances.some(t => /foto… \d\d %/.test(t)));
+  c.escrito.length = 0; await x.manda(c, gato); assert.deepEqual(c.escrito, ["BrisaDat"], "la misma foto no se envía otra vez");
+  x.doc.fondo = "Perro"; c.escrito.length = 0; r = await x.manda(c, perro); assert.equal(c.escrito.length, 21); assert.equal(c.escrito[1], "BrisaFS", "primero anula la anterior"); assert.ok(enCalc(c, perro)); assert.notEqual(gato.id, perro.id); assert.ok(c.variables.includes(otra));
+});
+test("una foto a medias no se da por enviada y se completa al repetir", async () => {
+  const c = calculadoraFalsa({variables: [brisa], fallas: {lleno: 9}}), x = persona(); let r = await x.manda(c, gato); assert.match(r.fallo, /desconectó/); assert.equal(r.conFoto, false); assert.equal(x.doc.enviado.clave, claveDe(x.bloque().bloque), "los datos sí llegaron y queda anotado, sin la foto"); assert.ok(!enCalc(c, gato));
+  const d = calculadoraFalsa({variables: c.variables}); r = await x.manda(d, gato); assert.ok(r.conFoto && !r.fallo && enCalc(d, gato));
+  // Se corta al cambiar de foto y la persona vuelve a la de antes: no debe creer que sigue entera
+  const e = calculadoraFalsa({variables: d.variables, fallas: {lleno: 6}}); assert.ok((await x.manda(e, perro)).fallo); const f = calculadoraFalsa({variables: e.variables}); r = await x.manda(f, gato); assert.ok(r.conFoto && enCalc(f, gato), "la anterior se repara");
+});
+test("si la foto no cabe lo dice, y una Brisa anterior no la recibe", async () => {
+  const x = persona(); for (const [falta, dice] of [[{flash: 150000}, /no cabe/], [{ram: 8300}, /falta RAM/]]) { const r = await x.manda(calculadoraFalsa({variables: [brisa], ...falta}), gato); assert.match(r.fallo, dice); assert.equal(r.conFoto, false); }
+  const c = calculadoraFalsa({variables: [brisa, recuerdo(5, [], MARCA_ANTERIOR)]}), r = await x.manda(c, gato); assert.equal(r.anterior, true); assert.deepEqual(c.escrito, ["BrisaDat"]);
+});
+test("el reloj solo se da por puesto si al leerlo está en hora", async () => {
+  for (const [fallas, hora] of [[{}, true], [{relojMal: 3600}, false], [{relojMudo: true}, false], [{reloj: true}, false]]) assert.equal((await persona().manda(calculadoraFalsa({variables: [brisa], fallas}))).hora, hora, JSON.stringify(fallas));
+});
+test("dice cuando no puede saber qué Brisa hay", async () => {
+  assert.equal((await persona().manda(calculadoraFalsa({variables: [brisa]}))).sinRecuerdo, true); assert.equal((await persona().manda(calculadoraFalsa({variables: [brisa, recuerdo(5, [])]}))).sinRecuerdo, false);
 });
 test("si algo falla lo dice, cierra la conexión y no lo da por enviado", async () => {
   let c = calculadoraFalsa({fallas: {mudo: true}}); await assert.rejects(persona().manda(c), e => /sal con CLEAR/.test(explicar(e))); assert.deepEqual([c.abiertas, c.reinicio], [0, true]);
@@ -61,4 +87,46 @@ test("si algo falla lo dice, cierra la conexión y no lo da por enviado", async 
   c = calculadoraFalsa({variables: [brisa], fallas: {pierde: true}}); let x = persona(); await assert.rejects(x.manda(c), /no llegaron completos/); assert.equal(x.doc.enviado, null); assert.equal(c.abiertas, 0);
   for (let corte = 1; corte < 30; corte += 3) { c = calculadoraFalsa({variables: [brisa], fallas: {corte}}); x = persona(); await x.manda(c).catch(e => assert.match(e.message, /desconectó/)); assert.equal(c.abiertas, 0); }
   c = calculadoraFalsa({variables: [brisa], fallas: {reloj: true}}); assert.equal((await persona().manda(c)).hora, false);
+});
+
+// Las notas: en los dos lados se escriben, se cambian y se borran, y ninguna se pierde
+const abierta = (c, x) => { c.variables = [...c.variables.filter(v => v.nombre !== "BrisaAju"), recuerdo(x.doc.enviado.id, [])]; };
+test("las notas llegan archivadas, y una que no cambia no se vuelve a enviar", async () => {
+  const c = calculadoraFalsa({variables: [brisa, otra]}), x = persona(["Física\nv = d/t", "Compras"]); let r = await x.manda(c); assert.deepEqual(notasDe(c), {A: "Física\nv = d/t", B: "Compras"}); assert.ok(c.variables.filter(v => /^BrisaN.$/.test(v.nombre)).every(v => v.archivada)); assert.deepEqual(x.doc.notas.map(n => [n.casilla, n.copia]), [["A", "Física\nv = d/t"], ["B", "Compras"]]);
+  c.escrito.length = 0; await x.manda(c); assert.deepEqual(c.escrito, ["BrisaDat"]); x.doc.notas[1].texto = "Compras: pan"; c.escrito.length = 0; await x.manda(c); assert.deepEqual(c.escrito, ["BrisaDat", "BrisaNB"]); assert.equal(notasDe(c).B, "Compras: pan"); assert.equal(leerDocumento(JSON.parse(JSON.stringify(x.doc))).notas[1].casilla, "B");
+});
+test("trae las notas escritas o cambiadas en la calculadora", async () => {
+  const c = calculadoraFalsa({variables: [brisa, notaEn("A", "de clase")]}), x = persona(["mía"]); let r = await x.manda(c); assert.equal(r.notas.traidas, 1); assert.deepEqual(notasDe(c), {A: "de clase", B: "mía"}, "no pisa la que ya estaba"); assert.deepEqual(x.doc.notas.map(n => n.texto), ["mía", "de clase"]);
+  c.variables.find(v => v.nombre === "BrisaNB").datos = empacarNota("mía, cambiada allá", arte); r = await x.manda(c); assert.deepEqual([r.notas.traidas, x.doc.notas[0].texto, notasDe(c).B], [1, "mía, cambiada allá", "mía, cambiada allá"]);
+});
+test("si una nota cambió en los dos lados, quedan las dos", async () => {
+  const c = calculadoraFalsa({variables: [brisa]}), x = persona(["uno"]); await x.manda(c); x.doc.notas[0].texto = "uno aquí"; c.variables.find(v => v.nombre === "BrisaNA").datos = empacarNota("uno allá", arte); await x.manda(c); assert.deepEqual(notasDe(c), {A: "uno allá", B: "uno aquí"}); assert.deepEqual(x.doc.notas.map(n => n.texto).sort(), ["uno allá", "uno aquí"].sort());
+});
+test("borrar aquí borra allá, salvo que allá haya cambiado", async () => {
+  const c = calculadoraFalsa({variables: [brisa]}), x = persona(["uno", "dos"]); await x.manda(c); x.doc.borradas = x.doc.notas.map(n => ({casilla: n.casilla, copia: n.copia})); x.doc.notas = []; c.variables.find(v => v.nombre === "BrisaNB").datos = empacarNota("dos y más", arte);
+  await x.manda(c); assert.deepEqual([c.borrado, notasDe(c), x.doc.notas.map(n => n.texto), x.doc.borradas], [["BrisaNA"], {B: "dos y más"}, ["dos y más"], []]);
+});
+test("borrar allá borra aquí solo si se sabe que fue a propósito", async () => {
+  const quita = c => { c.variables = c.variables.filter(v => v.nombre !== "BrisaNA"); }; let c = calculadoraFalsa({variables: [brisa]}), x = persona(["uno", "dos"]); await x.manda(c); abierta(c, x); quita(c); let r = await x.manda(c); assert.deepEqual([r.notas.quitadas, x.doc.notas.map(n => n.texto), notasDe(c)], [["uno"], ["dos"], {B: "dos"}]);
+  c = calculadoraFalsa({variables: [brisa]}); x = persona(["uno", "dos"]); await x.manda(c); quita(c); r = await x.manda(c); assert.deepEqual([r.notas.quitadas, notasDe(c)], [[], {A: "uno", B: "dos"}], "sin recuerdo no se sabe: la vuelve a enviar");
+  c = calculadoraFalsa({variables: [brisa]}); r = await x.manda(c); assert.deepEqual([x.doc.notas.length, notasDe(c)], [2, {A: "uno", B: "dos"}], "una calculadora borrada no borra las del editor");
+  abierta(c, x); quita(c); x.doc.notas[0].texto = "uno, con cambios"; await x.manda(c); assert.deepEqual(notasDe(c), {A: "uno, con cambios", B: "dos"}, "si aquí cambió, vuelve");
+});
+test("notas que no se entienden, que no caben o que están mal escritas", async () => {
+  const rara = {nombre: "BrisaNA", tipo: APPVAR, datos: Uint8Array.from([1, 2, 3, 4]), archivada: true}, c = calculadoraFalsa({variables: [brisa, rara, ...[..."BCDEFGHIJKLMNOPQRS"].map(l => notaEn(l, "allá " + l))]}), x = persona(["una", "dos"]), r = await x.manda(c);
+  assert.equal(r.notas.sinLugar, 1); assert.ok(c.variables.includes(rara)); assert.equal(notasDe(c).T, "una"); assert.equal(x.doc.notas.length, 20);
+  const d = calculadoraFalsa({variables: [brisa]}), y = persona(["bien"]); await y.manda(d); y.doc.notas[0].texto = "mal 😀"; await y.manda(d); assert.deepEqual([notasDe(d), y.doc.notas[0].texto], [{A: "bien"}, "mal 😀"], "una mal escrita no se envía ni se pierde");
+});
+test("una nota que no llega o no se borra no se da por hecha", async () => {
+  let c = calculadoraFalsa({variables: [brisa], fallas: {lleno: 1}}), x = persona(["uno"]), r = await x.manda(c); assert.match(r.falloNotas, /desconectó/); assert.equal(x.doc.notas[0].casilla, undefined); assert.ok(x.doc.enviado, "los datos sí llegaron");
+  c = calculadoraFalsa({variables: [brisa], fallas: {noBorra: true}}); x = persona(["uno"]); await x.manda(c); x.doc.borradas = [{casilla: "A", copia: "uno"}]; x.doc.notas = []; r = await x.manda(c); assert.match(r.falloNotas, /no se borró/); assert.equal(x.doc.borradas.length, 1);
+});
+test("los dos lados al azar: nada escrito se pierde y al final quedan iguales", async () => {
+  let s = 5; const azar = n => (s = s * 48271 % 2147483647) % n; const c = calculadoraFalsa({variables: [brisa]}), x = persona(["cero"]); let k = 0;
+  for (let v = 0; v < 60; v++) {
+    const vivas = new Set(); for (let q = azar(4); q--;) { const o = azar(6), nuevo = `n${++k}`, d = x.doc, libre = [..."ABCDEFGHIJKLMNOPQRST"].find(l => !notasDe(c)[l]), suyas = c.variables.filter(v => /^BrisaN[A-T]$/.test(v.nombre)), i = azar(Math.max(1, d.notas.length));
+      if (o === 0 && d.notas.length < 12) d.notas.push({texto: nuevo}); else if (o === 1 && d.notas[i]) d.notas[i].texto = nuevo; else if (o === 2 && d.notas[i]) { const [n] = d.notas.splice(i, 1); if (n.casilla) d.borradas.push({casilla: n.casilla, copia: n.copia}); vivas.delete(n.texto); continue; }
+      else if (o === 3 && suyas.length < 12) c.variables.push(notaEn(libre, nuevo)); else if (o === 4 && suyas.length) { const e = suyas[azar(suyas.length)]; vivas.delete(leerNota(e.datos, arte)); e.datos = empacarNota(nuevo, arte); } else if (o === 5 && suyas.length && x.doc.enviado) { abierta(c, x); const e = suyas[azar(suyas.length)]; vivas.delete(leerNota(e.datos, arte)); c.variables = c.variables.filter(v => v !== e); continue; } else continue; vivas.add(nuevo); }
+    const enlaEd = new Set(x.doc.notas.map(n => n.texto)), enCal = new Set(Object.values(notasDe(c))); await x.manda(c); const a = x.doc.notas.map(n => n.texto).sort(), b = Object.values(notasDe(c)).sort(); assert.deepEqual(a, b, "vuelta " + v); for (const n of vivas) if (enlaEd.has(n) || enCal.has(n)) assert.ok(a.includes(n), `se perdió ${n} en la vuelta ${v}`); assert.deepEqual(x.doc.borradas, []);
+  }
 });

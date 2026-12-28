@@ -1,8 +1,8 @@
 // Habla con la calculadora por USB (protocolo DirectUSB de la TI-84 Plus C Silver Edition). No sabe cómo viajan los bytes: eso lo hace
 // un transporte con escribir(bytes), leer(milisegundos) y cerrar(). El formato sale de la documentación pública de Benjamin Moody y del proyecto tilibs.
-const PING = 1, PEDIR = 7, PARAMETROS = 8, LISTA = 9, FICHA = 0x0A, AVISO = 0x0B, PEDIR_VAR = 0x0C, DATOS = 0x0D, PONER = 0x0E, MODO = 0x12, BIEN = 0xAA00, ESPERA = 0xBB00, FIN = 0xDD00, FALLA = 0xEE00;
+const PING = 1, PEDIR = 7, PARAMETROS = 8, LISTA = 9, FICHA = 0x0A, AVISO = 0x0B, PEDIR_VAR = 0x0C, DATOS = 0x0D, PONER = 0x0E, CAMBIAR = 0x10, MODO = 0x12, BIEN = 0xAA00, ESPERA = 0xBB00, FIN = 0xDD00, FALLA = 0xEE00;
 const TAMANO = 1, TIPO = 2, ARCHIVADA = 3, VERSION = 8, CLASE = 0x11;
-export const APPVAR = 0x15, APP = 0x24, P = {RAM: 0x0E, BATERIA: 0x2D, RELOJ: 0x25};
+export const APPVAR = 0x15, APP = 0x24, P = {RAM: 0x0E, FLASH: 0x11, BATERIA: 0x2D, RELOJ: 0x25};
 const w = n => [n >> 8 & 255, n & 255], dw = n => [n >>> 24, n >>> 16 & 255, n >>> 8 & 255, n & 255], num = b => b.reduce((n, v) => n * 256 + v, 0);
 const nombre = n => { const b = [...new TextEncoder().encode(n)]; return [0, b.length, ...b, 0]; }, pausa = ms => new Promise(r => setTimeout(r, ms));
 
@@ -54,11 +54,12 @@ export class Enlace {
     await this.respiro(); await this.enviar(PEDIR_VAR, [...nombre(n), 1, 255, 255, 255, 255, ...[3, ARCHIVADA, VERSION, TAMANO, 1, CLASE, 4].flatMap(w), 0xF0, 7, 0, APPVAR, 0, 0]);
     await this.recibir(FICHA); const [, d] = await this.recibir(DATOS), t = d[0] | d[1] << 8; if (t !== d.length - 2) throw Error("Llegó una variable incompleta."); return Uint8Array.from(d.slice(2));
   }
-  async escribirVariable(n, datos) {
+  async escribirVariable(n, datos, archivada = false) {
     const d = [datos.length & 255, datos.length >> 8, ...datos];
-    await this.respiro(); await this.enviar(AVISO, [...nombre(n), ...dw(d.length), 1, ...[3, TIPO, 4].flatMap(w), 0xF0, 0x0B, 0, APPVAR, ...w(ARCHIVADA), ...w(1), 0, ...w(VERSION), ...w(4), 0, 0, 0, 0]);
+    await this.respiro(); await this.enviar(AVISO, [...nombre(n), ...dw(d.length), 1, ...[3, TIPO, 4].flatMap(w), 0xF0, 0x0B, 0, APPVAR, ...w(ARCHIVADA), ...w(1), +archivada, ...w(VERSION), ...w(4), 0, 0, 0, 0]);
     await this.recibir(BIEN); await this.enviar(DATOS, d); await this.recibir(BIEN); await this.enviar(FIN);
   }
+  async borrarVariable(n) { await this.respiro(); await this.enviar(CAMBIAR, [...nombre(n), ...[1, TIPO, 4].flatMap(w), 0xF0, 0x0B, 0, APPVAR, 1, 0, 0, 0, 0]); await this.recibir(BIEN); }
   async ponerReloj(segundos) { await this.respiro(); await this.enviar(PONER, [...w(P.RELOJ), ...w(4), ...dw(segundos)]); await this.recibir(BIEN); }
   async cerrar() { await this.respiro(); await this.t.cerrar(); }
 }

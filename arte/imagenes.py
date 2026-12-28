@@ -22,7 +22,8 @@ DEFS = """<defs>
 
 COLORS = {"chat": ("#8ff0ff", "#17a0e6", "#0a5fae"), "hoy": ("#fffbc0", "#ffd21f", "#c78f00"),
           "horario": ("#ffe0a0", "#ff9a2e", "#c9540a"), "formula": ("#c0ccff", "#5570ee", "#24309c"),
-          "tareas": ("#e2ffa0", "#6fcf28", "#2c8010"), "ajustes": ("#ffffff", "#b3c6d1", "#667f8f")}
+          "tareas": ("#e2ffa0", "#6fcf28", "#2c8010"), "notas": ("#c0ccff", "#5570ee", "#24309c"),
+          "pendientes": ("#ffc6d2", "#ee5576", "#a31f41"), "archivos": ("#b8fff0", "#21bfae", "#0b6f68"), "ajustes": ("#ffffff", "#b3c6d1", "#667f8f")}
 
 
 def orb_defs():
@@ -48,6 +49,13 @@ def glyph(kind):
     if kind == "formula":
         return ('<path d="M4-3.4H-3.2L.6.4-3.2 4.2H4" fill="none" stroke="#fff" stroke-width="1.8" '
                 'stroke-linecap="round" stroke-linejoin="round"/>')
+    if kind == "notas":
+        return ('<path d="M-3.6-4.700H1.600L3.800-2.500V4.700H-3.600Z" %s/><path d="M1.600-4.700V-2.500H3.800Z" fill="#aebcff"/>' % w
+                + "".join('<path d="M-2.200 %sH%s" stroke="#24309c" stroke-width="1"/>' % p for p in ((-1.4, 2.4), (.8, 2.4), (3, .8))))
+    if kind == "pendientes":
+        return '<path d="M-3-4.800V5" stroke="#fff" stroke-width="1.500" stroke-linecap="round"/><path d="M-2.600-4.500C-.5-5.600 1 -3.400 4.600-4.400L3.200-1.700 4.600 1C1 2-.5-.2-2.600.9Z" %s/>' % w
+    if kind == "archivos":
+        return '<path d="M-4.800-3.600H-.900L.300-2.300H4.800V3.900H-4.800Z" %s/><path d="M-4.800-1H4.800" stroke="#0b6f68" stroke-width=".8" stroke-opacity=".7"/>' % w
     if kind == "tareas":
         return ('<path d="M-4.3.6-1.2 3.7 4.6-2.9" fill="none" stroke="#fff" stroke-width="2.2" '
                 'stroke-linecap="round" stroke-linejoin="round"/>')

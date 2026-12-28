@@ -2,6 +2,6 @@
  "nombre": "",
  "horario": [],
  "tareas": [],
- "examenes": [],
- "formulas": {}
+ "pendientes": [],
+ "notas": []
 }

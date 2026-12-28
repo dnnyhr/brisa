@@ -1,13 +1,13 @@
 // Usa Brisa completa en el emulador, tecla por tecla, y compara lo que escribe y dibuja con lo que deberia.
 //   node pruebas/programa.js [datos.json] [carpeta para capturas .ppm]
 import fs from "node:fs";
-import {Calc, TECLAS} from "../web/nucleo/emulador.js";
+import {Calc, ON, TECLAS} from "../web/nucleo/emulador.js";
 import {abrirArte} from "../web/nucleo/arte.js";
-import {armar} from "../web/nucleo/armar.js";
+import {armar, empacarFoto, empacarNota, leerNota} from "../web/nucleo/armar.js";
 import {leerDocumento, revisar} from "../web/nucleo/datos.js";
 const aqui = new URL(".", import.meta.url), nucleo = new URL("../web/nucleo/", aqui), capturas = process.argv[3];
 const datos = JSON.parse(fs.readFileSync(process.argv[2] ?? new URL("datos.json", aqui))), arte = abrirArte(JSON.parse(fs.readFileSync(new URL("arte.json", nucleo))));
-const {limpio, errores} = revisar(leerDocumento(datos), arte), D = armar(limpio, {programa: fs.readFileSync(new URL("brisa.asm", nucleo), "utf8"), arte}), pages = D.paginas;
+const {limpio, errores} = revisar(leerDocumento(datos), arte), D = armar(limpio, {programa: fs.readFileSync(new URL("brisa.asm", nucleo), "utf8"), arte}); let pages = D.paginas;
 if (errores.length) throw Error(JSON.stringify(errores));
 let bad = 0; const check = (n, ok, x = "") => { if (!ok) bad++; console.log((ok ? "  ok  " : "FALLA ") + n, ok ? "" : x); };
 const E0 = Date.UTC(1997, 0, 1) / 1000, secs = iso => Date.parse(iso + "Z") / 1000 - E0;
@@ -15,17 +15,20 @@ const D3 = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"], DL = ["lunes", "
 const ML = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const plain = s => s.normalize("NFD").replace(/[^a-z]/gi, "").toLowerCase(), min = h => +h.slice(0, 2) * 60 + +h.slice(3);
 
-const cuts = new Set();
-function machine(iso, anim = 0) {
-  const m = {t: secs(iso)}, c = m.c = new Calc(pages, D.prog, () => m.t); c.pc = D.inicio; m.log = [];
-  m.idle = () => { let n = 0; do { if (c.pc === D.texto) { let s = "", a = c.h << 8 | c.l; for (; c.rd(a) !== 255; a++) s += D.signos[c.rd(a)]; m.log.push(s); cut(); m.last = s; } c.step(); if (++n > 9e7) throw Error("no termina"); } while (c.pc !== D.espera); cut(); };
+const largos = datos.pendientes.map(p => p.detalle), cuts = {s: new Set(), add(t) { if (!largos.includes(t)) this.s.add(t); }, get size() { return this.s.size; }, [Symbol.iterator]() { return this.s[Symbol.iterator](); }};  // la descripcion de un pendiente si se corta en el widget: completa esta en Pendientes
+const conNotas = c => limpio.notas.forEach((n, i) => { const k = "BrisaN" + String.fromCharCode(65 + i); c.ponVariable(k, empacarNota(n.texto, arte)); c.archiva(k); });
+function machine(iso, anim = 0, antes = conNotas) {
+  const m = {t: secs(iso)}, c = m.c = new Calc(pages, D.prog, () => m.t); c.pc = D.inicio; m.log = []; antes(c);
+  m.idle = () => { let n = 0; do { if (c.pc === D.texto) { let s = "", a = c.h << 8 | c.l; for (; c.rd(a) !== 255; a++) s += D.signos[c.rd(a)]; m.log.push(s); cut(); m.last = s; } c.step(); if (++n > 9e7) throw Error("no termina"); if (c.apagada || c.done !== null) return; } while (c.pc !== D.espera && c.pc !== D.teclaN); cut(); };
   const cut = () => { if (m.app && m.last && !c.ram[0][D.ram.lim - 0xC000] && !c.ram[0][D.ram.lim - 0xBFFF]) cuts.add(m.last); m.last = null; };
   // Una espera completa atiende la tecla; la segunda nota que se solto
-  m.press = k => { if (k === "Enter" || k === "Escape") m.app = k === "Enter"; m.log = []; const t = c.t; c.keys.add(TECLAS[k]); m.idle(); const dt = (c.t - t) / 15e6; c.keys.clear(); const l = m.log; m.idle(); m.log = l; return dt; };
+  m.press = k => { if (k === "Enter" || k === "Escape") m.app = k === "Enter"; m.log = []; const t = c.t; c.keys.add(TECLAS[k] ?? k); m.idle(); const dt = (c.t - t) / 15e6; if (c.pc === D.teclaN) m.idle(); c.keys.clear(); const l = m.log; for (let i = c.pc === D.teclaN ? 30 : 1; i; i--) m.idle(); m.log = l; return dt; };
   m.v = n => c.ram[0][D.ram[n] - 0xC000];
+  m.vv = n => m.v(n) | c.ram[0][D.ram[n] - 0xBFFF] << 8;
   m.set = (n, v) => { c.ram[0][D.ram[n] - 0xC000] = v; };
   m.idle(); m.set("anim", anim); return m;
 }
+const ancho = t => [...t].reduce((n, l) => n + arte.fuentes[1].anchos[arte.letras.indexOf(l)], 0);
 // Lo que deberia decir, calculado aparte
 function expected(iso) {
   const d = new Date(iso + "Z"), w = (d.getUTCDay() + 6) % 7, now = d.getUTCHours() * 60 + d.getUTCMinutes(), day = Math.floor(secs(iso) / 86400);
@@ -33,15 +36,15 @@ function expected(iso) {
   let next = null;
   for (let k = 0; k < 8 && !next; k++) { const c = list((w + k) % 7).find(c => k || min(c.fin) > now); if (c) next = {c, k}; }
   const when = next && (next.k ? next.k === 1 ? "Mañana" : D3[(w + next.k) % 7] : min(next.c.inicio) <= now ? "Ahora" : "Hoy");
-  const ex = datos.examenes.map(e => ({e, n: secs(e.fecha + "T00:00:00") / 86400 - day})).sort((a, b) => a.n - b.n).find(x => x.n >= 0 && x.n < 1000);
+  const ex = datos.pendientes.map(e => ({e, n: secs(e.fecha + "T00:00:00") / 86400 - day})).sort((a, b) => a.n - b.n).find(x => x.n >= 0 && x.n < 1000);
   const left = datos.tareas.filter(t => !t.hecha), h = d.getUTCHours(), dm = d.getUTCDate(), mo = ML[d.getUTCMonth()];
   const far = ex && (ex.n > 1 ? `en ${ex.n} días` : ex.n ? "mañana" : "hoy"), short = f => `${+f.slice(8)} ${ML[+f.slice(5, 7) - 1].slice(0, 3)}`;
-  return {w, list, now, desk: [`${h}:${String(d.getUTCMinutes()).padStart(2, "0")}`, `${dm} ${mo.slice(0, 3)}`, `${DL[w].slice(0, 3)} ${dm} ${mo.slice(0, 3)}`,
-      ...(next ? [`${when} ${next.c.inicio}`, next.c.materia, next.c.salon] : ["Sin clases"]), ex ? ex.n ? `Examen: ${ex.n} d` : `Examen ${far}` : "Sin exámenes"],
+  return {w, list, now, next, day, desk: [`${h}:${String(d.getUTCMinutes()).padStart(2, "0")}`, `${dm} ${mo.slice(0, 3)}`, `${DL[w].slice(0, 3)} ${dm} ${mo.slice(0, 3)}`,
+      ...(next ? [`${when} ${next.c.inicio}`, next.c.materia, next.c.salon] : ["Sin clases"]), ...(ex ? [!ex.n ? `${ex.e.tipo} hoy` : ancho(`${ex.e.tipo}: ${ex.n} d`) < 98 ? `${ex.e.tipo}: ${ex.n} d` : far, ex.e.detalle] : ["Libre", "Sin pendientes"])],
     hoy: [`Buen${h < 5 || h >= 19 ? "as noches" : h < 12 ? "os días" : "as tardes"}${datos.nombre ? ", " + datos.nombre : ""}`, `${DL[w]} ${dm} de ${mo}`,
       ...(next ? [`${when}, ${next.c.inicio}–${next.c.fin}`, next.c.materia, next.c.salon] : ["Clases", "No tienes clases guardadas"]),
       ...(left.length ? [`${left.length} tarea${left.length > 1 ? "s" : ""} por hacer`, left[0].texto, short(left[0].fecha)] : ["Tareas", "Todo listo"]),
-      ...(ex ? [`Examen ${far}`, ex.e.materia, short(ex.e.fecha)] : ["Exámenes", "Ninguno por ahora"])]};
+      ...(ex ? [`${ex.e.tipo} ${far}`, ex.e.detalle, short(ex.e.fecha)] : ["Pendientes", "Ninguno por ahora"])]};
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const rows = (x, i) => { const l = x.list(i); return ["<", ">", ...D3, ...(l.length ? l.flatMap(c => [`${c.inicio}–${c.fin}`, c.materia, c.salon]) : ["Sin clases este día"])]; };
@@ -66,7 +69,7 @@ check(`Horario abre en el dia de hoy en ${dates.length} fechas`, !err.hor.length
 const save = (c, n) => { const px = Buffer.alloc(230400); c.lcd.forEach((v, i) => px.set([(v >> 11) * 255 / 31, (v >> 5 & 63) * 255 / 63, (v & 31) * 255 / 31], i * 3)); if (capturas) fs.writeFileSync(`${capturas}/${n}.ppm`, Buffer.concat([Buffer.from("P6 320 240 255\n"), px])); };
 let m = machine("2026-12-28T10:41:00"), c = m.c; const pristine = machine("2026-12-28T10:41:00").c.lcd; const x = expected("2026-12-28T10:41:00"), open = c.t, base = c.lcd.slice(), eq = () => c.lcd.every((v, i) => v === base[i]);
 console.log(`       abrir Brisa: ${(open / 15e6).toFixed(2)} s`); save(c, "escritorio");
-for (const [k, want] of [["ArrowRight", 1], ["ArrowRight", 2], ["ArrowDown", 5], ["ArrowRight", 5], ["ArrowLeft", 4], ["ArrowLeft", 3], ["ArrowUp", 0], ["ArrowUp", 0], ["ArrowLeft", 0]]) { m.press(k); if (m.v("sel") !== want) check(k, false, m.v("sel")); }
+for (const [k, want] of [["ArrowRight", 1], ["ArrowRight", 2], ["ArrowRight", 6], ["ArrowRight", 6], ["ArrowUp", 6], ["ArrowDown", 7], ["ArrowDown", 8], ["ArrowRight", 8], ["ArrowUp", 7], ["ArrowLeft", 5], ["ArrowRight", 7], ["ArrowUp", 6], ["ArrowLeft", 2], ["ArrowDown", 5], ["ArrowLeft", 4], ["ArrowLeft", 3], ["ArrowUp", 0], ["ArrowUp", 0], ["ArrowLeft", 0]]) { m.press(k); if (m.v("sel") !== want) check(k, false, m.v("sel")); }
 check("flechas del escritorio, y queda identico", m.v("sel") === 0 && eq());
 for (const k of ["Enter", "Escape"]) { m.press("Enter"); check(`Chat: aviso y vuelve con ${k}`, m.log.includes("Todavía no está lista") && (m.press(k), eq())); }
 m.press("ArrowRight"); console.log(`       abrir Hoy: ${m.press("Enter").toFixed(2)} s`); save(c, "hoy");
@@ -91,10 +94,10 @@ check("CLEAR en el escritorio sale y repone la memoria", c.done === 0x4027 && c.
 {
   const ISO = "2026-12-28T10:41:00", O = D.opciones, m = machine(ISO), c = m.c, eq = b => c.lcd.every((v, i) => v === b[i]), base = c.lcd.slice(), [X, Y, W, H] = D.lugarMenu;
   const inside = i => { const x = i % 320, y = i / 320 | 0; return x >= X && x < X + W && y >= Y && y < Y + H || x >= 8 && x < 84 && y >= 209 && y < 233; };
-  m.app = true; const dt = m.press("m"); check("Menu: APPS lo abre con sus siete opciones", same(m.log, O) && O.length === 7, JSON.stringify(m.log)); save(c, "menu");
+  m.app = true; const dt = m.press("m"); check("Menu: APPS lo abre con sus nueve opciones", same(m.log, O) && O.length === 9, JSON.stringify(m.log)); save(c, "menu");
   const shown = c.lcd.slice(); let out = 0; shown.forEach((v, i) => { if (v !== base[i] && !inside(i)) out++; }); check("Menu: no pinta fuera de su lugar", !out, out);
-  let ok = true, at = 0; for (const [k, d] of [...Array(8).fill(["ArrowDown", 1]), ...Array(9).fill(["ArrowUp", 6])]) { const old = at; at = (at + d) % 7; m.press(k); ok &&= m.v("mn") === at && same(m.log, [O[old], O[at]]); }
-  check("Menu: arriba y abajo dan la vuelta", ok && at === 6); save(c, "menu2"); m.press("ArrowDown"); check("Menu: moverse no deja rastro", eq(shown));
+  let ok = true, at = 0; for (const [k, d] of [...Array(10).fill(["ArrowDown", 1]), ...Array(11).fill(["ArrowUp", 8])]) { const old = at; at = (at + d) % 9; m.press(k); ok &&= m.v("mn") === at && same(m.log, [O[old], O[at]]); }
+  check("Menu: arriba y abajo dan la vuelta", ok && at === 8); save(c, "menu2"); m.press("ArrowDown"); check("Menu: moverse no deja rastro", eq(shown));
   m.press("ArrowLeft"); m.press("ArrowRight"); check("Menu: izquierda y derecha no hacen nada", eq(shown));
   m.press("Escape"); check("Menu: CLEAR lo cierra sin rastro", eq(base)); m.press("m"); m.press("m"); check("Menu: APPS tambien lo cierra", eq(base));
   m.press("m"); m.t += 60; m.idle(); m.idle(); const late = machine("2026-12-28T10:42:00"); late.press("m"); check("Menu: al cambiar el minuto sigue abierto y al dia", c.lcd.every((v, i) => v === late.c.lcd[i])); m.press("Escape"); m.t -= 60; m.idle(); m.idle(); check("Menu: y luego queda todo igual", eq(base));
@@ -105,20 +108,26 @@ check("CLEAR en el escritorio sale y repone la memoria", c.done === 0x4027 && c.
     go(to); const desk = c.lcd.slice(); m.press("Enter"); const app = c.lcd.slice(); m.press("Escape"); back();
     go(from); m.press("m"); for (let k = 0; k < to; k++) m.press("ArrowDown"); m.press("Enter"); if (!eq(app)) wrong += ` ${from}>${to}`; m.press("Escape"); if (!eq(desk) || m.v("sel") !== to) wrong += ` ${from}<${to}`; back();
   }
+  for (const [to, abre] of [[6, ["ArrowRight", "ArrowRight", "ArrowRight", "ArrowDown", "ArrowDown", "Enter"]], [7, ["F2"]]]) {
+    for (const k of abre) m.press(k); const app = c.lcd.slice(); m.press("Escape"); if (to === 6) for (const k of ["ArrowUp", "ArrowUp", ...Array(3).fill("ArrowLeft")]) m.press(k);
+    m.press("m"); for (let k = 0; k < to; k++) m.press("ArrowDown"); m.press("Enter"); if (!eq(app)) wrong += " menu>" + to; m.press("Escape"); if (!eq(base) || m.v("sel") !== 0) wrong += " menu<" + to;
+  }
   check("Menu: abre cada app igual que su icono, desde cualquier lugar", !wrong && eq(base), wrong);
   check("Menu: ningun texto se corta", !cuts.size, [...cuts].join(" | ")); check("la pila queda equilibrada", c.sp === 0xFFEE); console.log(`       abrir el menu: ${dt.toFixed(2)} s sin animacion`);
   m.press("m"); m.press("ArrowUp"); c.keys.add(TECLAS.Enter); c.run(1e6); c.keys.clear(); c.run(5e6); check("Menu: Salir sale y repone la memoria", c.done === 0x4027 && c.p7 === 0x81 && c.pf === 0 && c.p20 === 0 && c.sp === 0xFFF0);
 }
 
-// Tareas y Formulas
-const VACIO = "Agrégalas en el editor de la PC.", G0 = Object.keys(datos.formulas).length;
-if (!datos.tareas.length || !G0) {
-  const m = machine("2026-12-28T10:41:00"), base = m.c.lcd.slice(), at = (sel, what) => { m.set("sel", sel); m.press("Enter"); const l = m.log; m.press("Escape"); m.press("Enter"); m.press("Enter"); return same(l, [`No tienes ${what}`, VACIO]); };
-  if (!datos.tareas.length) check("Tareas vacia: lo dice y vuelve", at(4, "tareas"));
-  if (!G0) check("Formulas vacia: lo dice y vuelve", at(3, "fórmulas"));
-  m.press("ArrowUp"); check("la pila sigue equilibrada", m.c.sp === 0xFFEE);
+// Tareas
+const VACIO = "Agrégalas en el editor de la computadora.";
+{
+  const vacia = armar({...limpio, tareas: [], pendientes: []}, {programa: fs.readFileSync(new URL("brisa.asm", nucleo), "utf8"), arte}), n = pages; pages = vacia.paginas;
+  const m = machine("2026-12-28T10:41:00", 0, () => {}), base = m.c.lcd.slice(), at = (app, k, lineas) => { m.press(k); const l = m.log; m.press("Escape"); const bien = m.c.lcd.every((v, i) => v === base[i]); m.press(k); m.press("Enter"); return bien && same(l, lineas); };
+  check("Tareas vacia: lo dice y vuelve", at(4, "F4", ["No tienes tareas", VACIO])); check("Archivos vacio: lo dice y vuelve", at(7, "F2", ["Calculadora  >  Notas", "Esta carpeta está vacía.", "Lo que escribas en Notas se guarda aquí."]));
+  check("sin pendientes el widget lo dice", machine("2026-12-28T10:41:00", 0, () => {}).log.slice(-2).join() === "Libre,Sin pendientes");
+  for (const k of ["ArrowRight", "ArrowRight", "ArrowRight", "ArrowDown", "ArrowDown"]) m.press(k); const b = m.c.lcd.slice(); m.press("Enter"); const l = m.log; m.press("Enter");
+  check("Pendientes vacio: lo dice y vuelve", same(l, ["No tienes pendientes", "Agrégalos en el editor de la computadora."]) && m.c.lcd.every((v, i) => v === b[i])); check("la pila sigue equilibrada", m.c.sp === 0xFFEE); pages = n;
 }
-if (datos.tareas.length && G0) {
+if (datos.tareas.length) {
   const m = machine("2026-12-28T10:41:00"), T = datos.tareas, done = T.map(t => t.hecha), c = m.c;
   const short = f => `${+f.slice(8)} ${ML[+f.slice(5, 7) - 1].slice(0, 3)}`, B = i => done[i] ? "\ue001" : "\ue000", left = () => done.filter(x => !x).length;
   const head = () => left() ? `${left()} tarea${left() > 1 ? "s" : ""} por hacer` : "Todo listo", row = i => [B(i), T[i].texto, short(T[i].fecha)];
@@ -145,19 +154,140 @@ if (datos.tareas.length && G0) {
   v = again(b => { b[4] ^= 2; b[6] = 77; return b; }); check("si los fondos cambiaron, usa el inicial", v(["tema"]) === 0 && !!v(["hechas", 0]) === done[0]);
   v = again(b => b.fill(0xC3)); check("con memoria desconocida empieza de cero", v(["tema"]) === 0 && v(["anim"]) === 1 && T.every((_, i) => !!v(["hechas", i]) === T[i].hecha));
 
-  const G = Object.entries(datos.formulas); m.press("ArrowLeft"); m.press("ArrowDown"); const b2 = c.lcd.slice(); m.press("Enter");
-  check("Formulas: materias", same(m.log, ["ENTER: ver sus fórmulas", "Elige una materia", ...G.flatMap(([n, r]) => [n, String(r.length)])]), JSON.stringify(m.log)); save(c, "formulas");
-  ok = true; bad1 = "";
-  G.forEach(([n, r], i) => {
-    if (i) m.press("ArrowDown"); m.press("Enter");
-    const exp = [n, r.length ? `1 de ${r.length}` : "Sin fórmulas", ...(r.length > 7 ? ["\ue003"] : []), ...r.slice(0, 7)]; if (!same(m.log, exp)) { ok = false; bad1 ||= JSON.stringify([m.log, exp]); }
-    if (!i) save(c, "formulas2");
-    for (let k = 1; k < r.length; k++) { m.press("ArrowDown"); if (!m.log.includes(r[k]) || !m.log.includes(`${k + 1} de ${r.length}`)) { ok = false; bad1 ||= JSON.stringify([k, m.log]); } }
-    m.press("Enter"); m.press("ArrowDown"); m.press("Escape"); if (m.v("hd") !== i || !m.log.includes("Elige una materia")) { ok = false; bad1 ||= "volver " + n; }
-  });
-  check("Formulas: abre cada materia, la recorre y vuelve a ella", ok, bad1);
-  m.press("Escape"); check("Formulas: al cerrar el escritorio queda identico", c.lcd.every((v, i) => v === b2[i]));
-  check("Tareas y Formulas: ningun texto se corta", !cuts.size, [...cuts].join(" | ")); check("la pila queda equilibrada", c.sp === 0xFFEE);
+  check("Tareas: ningun texto se corta", !cuts.size, [...cuts].join(" | ")); check("la pila queda equilibrada", c.sp === 0xFFEE);
+}
+
+// Pendientes
+if (!datos.pendientes.length) {
+  const m = machine("2026-12-28T10:41:00"), base = m.c.lcd.slice(); for (const k of ["ArrowRight", "ArrowRight", "ArrowRight", "ArrowDown", "ArrowDown", "Enter"]) m.press(k);
+  check("Pendientes sin ninguno: lo dice", same(m.log, ["No tienes pendientes", "Agrégalos en el editor de la computadora."])); for (const k of ["ArrowDown", "ArrowUp"]) m.press(k); m.press("Escape"); for (const k of ["ArrowUp", "ArrowUp", "ArrowLeft", "ArrowLeft", "ArrowLeft"]) m.press(k); check("y al cerrar queda igual", m.c.lcd.every((v, i) => v === base[i]) && m.c.sp === 0xFFEE);
+} else {
+  const ISO = "2026-12-28T10:41:00", m = machine(ISO), c = m.c, P = datos.pendientes.toSorted((a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0), hoy = expected(ISO).day;
+  const n = p => secs(p.fecha + "T00:00:00") / 86400 - hoy, falta = k => k < 0 ? "ya pasó" : k === 0 ? "hoy" : k === 1 ? "mañana" : k < 1000 ? `${k} d` : "+999 d";
+  const fila = p => [p.tipo, p.detalle, falta(n(p))], cabeza = p => { const d = new Date(p.fecha + "T00:00Z"); return `${DL[(d.getUTCDay() + 6) % 7]} ${d.getUTCDate()} de ${ML[d.getUTCMonth()]} de ${d.getUTCFullYear()}`; };
+  for (const k of ["ArrowRight", "ArrowRight", "ArrowRight", "ArrowDown", "ArrowDown"]) m.press(k); const base = c.lcd.slice(); m.press("Enter"); save(c, "pendientes");
+  const primero = P.findIndex(p => n(p) >= 0), arriba = Math.max(0, primero - 6), flechas = t => [...(t ? ["\ue002"] : []), ...(t + 7 < P.length ? ["\ue003"] : [])];
+  check("Pendientes: abre en el siguiente, con fecha, descripcion y dias", m.v("hd") === primero && same(m.log, [cabeza(P[primero]), P[primero].detalle, ...flechas(arriba), ...P.slice(arriba, arriba + 7).flatMap(fila)]), JSON.stringify(m.log));
+  let ok = true, i = primero; for (const [k, d] of [...Array(P.length).fill(["ArrowDown", 1]), ...Array(P.length + 1).fill(["ArrowUp", -1])]) { const antes = i; i = Math.max(0, Math.min(P.length - 1, i + d)); m.press(k); ok &&= i === antes ? !m.log.length : m.log.includes(cabeza(P[i])) && fila(P[i]).every(t => m.log.includes(t)); }
+  check("Pendientes: recorre todos", ok); m.press("Enter"); check("Pendientes: ENTER no hace nada", m.c.pc === D.espera && m.v("enapp") === 1);
+  m.press("Escape"); check("Pendientes: al cerrar el escritorio queda identico", c.lcd.every((v, i) => v === base[i])); check("Pendientes: ningun texto se corta", !cuts.size, [...cuts].join(" | ")); check("la pila queda equilibrada", c.sp === 0xFFEE);
+}
+
+// Calendario, widget de la clase, teclas F1 a F5, bateria y encendido
+{
+  let mal = "", ok = true;
+  for (const iso of ["2026-12-28T10:41:00", "1997-01-01T12:00:00", "2028-02-29T09:00:00", "2099-12-31T23:00:00", "2027-08-01T10:00:00"]) {
+    const m = machine(iso), c = m.c; for (let k = 0; k < 3; k++) m.press("ArrowRight"); const base = c.lcd.slice(); m.press("Enter"); if (iso.startsWith("2026")) save(c, "calendario");
+    let a = +iso.slice(0, 4), me = +iso.slice(5, 7) - 1; const quiere = () => ["<", ">", `${ML[me]} ${a}`, ..."LMMJVSD", ...Array.from({length: new Date(Date.UTC(a, me + 1, 0)).getUTCDate()}, (_, d) => String(d + 1))];
+    if (!same(m.log, quiere())) mal ||= iso + JSON.stringify(m.log);
+    for (const [k, d] of [...Array(14).fill(["ArrowLeft", -1]), ...Array(30).fill(["ArrowRight", 1])]) {
+      const n = a * 12 + me + d, sale = n < 1997 * 12 || n > 2099 * 12 + 11; m.press(k); if (!sale) { a = Math.floor(n / 12); me = n % 12; }
+      if (!same(m.log, sale ? [] : quiere())) mal ||= `${iso} ${k} ${a}-${me + 1} ${JSON.stringify(m.log)}`;
+      // la columna de cada numero y la raya de los dias con algo pendiente
+      const seen = (x, y) => c.lcd[y * 320 + x], w = new Date(Date.UTC(a, me, 1)).getUTCDay() + 6; for (let q = 0; !sale && q < quiere().length - 10; q++) { const col = (w + q) % 7, fila = Math.floor((w % 7 + q) / 7), f = `${a}-${String(me + 1).padStart(2, "0")}-${String(q + 1).padStart(2, "0")}`, raya = seen(76 + 26 * col, 77 + 18 * fila) === arte.simbolos.C_HOY; if (raya !== datos.pendientes.some(p => p.fecha === f)) mal ||= "raya " + f; if (seen(71 + 26 * col, 62 + 18 * fila) === arte.simbolos.C_TABS !== (f === iso.slice(0, 10))) mal ||= "hoy " + f; }
+    }
+    m.press(iso.startsWith("1997") ? "Enter" : "Escape"); ok &&= c.lcd.every((v, i) => v === base[i]) && m.v("sel") === 6 && c.sp === 0xFFEE;
+  }
+  check("Calendario: cada mes en su lugar, hoy marcado y rayas donde hay pendientes", !mal, mal); check("Calendario: al cerrarlo queda todo identico", ok);
+
+  mal = ""; let libres = 0;
+  for (const iso of dates) {
+    const x = expected(iso), m = machine(iso); for (const k of ["ArrowRight", "ArrowRight", "ArrowRight", "ArrowDown"]) m.press(k); const base = m.c.lcd.slice(); m.press("Enter"); const l = m.log;
+    const dia = x.next && x.list((x.w + x.next.k) % 7), sig = dia?.[dia.findIndex(c => same(c, x.next.c)) + 1], quiere = !x.next ? ["Sin clases"] : sig ? [`Después ${sig.inicio}`, sig.materia, sig.salon] : ["Libertad", x.next.k ? "Es la última" : "Nada más hoy"]; if (quiere[0] === "Libertad") libres++;
+    if (!same(l.slice(0, quiere.length), quiere)) mal ||= iso + JSON.stringify([l, quiere]); m.press("Enter"); if (!m.c.lcd.every((v, i) => v === base[i])) mal ||= iso + " no vuelve"; m.press("Enter"); m.press("ArrowUp"); m.press("ArrowDown"); if (!m.c.lcd.every((v, i) => v === base[i])) mal ||= iso + " al salir del widget no vuelve";
+  }
+  check(`Widget de la clase: ENTER dice la que sigue o Libertad (${libres} de ${dates.length} fechas)`, !mal && (libres > 5 || datos.horario.length < 2), mal);
+
+  const m = machine("2026-12-28T10:41:00"), c = m.c, base = c.lcd.slice(), eq = b => c.lcd.every((v, i) => v === b[i]), cierra = {}; ok = true;
+  const APPS = {F2: 7, F3: 2, F4: 4, F5: 3}; for (const [k, app] of Object.entries(APPS)) { m.press(k); ok &&= m.v("app") === app && m.v("enapp") === 1; cierra[k] = c.lcd.slice(); m.press("Escape"); ok &&= eq(base) && m.v("sel") === 0; }
+  check("F2 a F5 abren Archivos, Horario, Tareas y Notas, y al cerrar no queda rastro", ok); ok = true;
+  for (const a in APPS) for (const b in APPS) { m.press(a); m.press(b); ok &&= a === b ? eq(base) : eq(cierra[b]); if (a !== b) m.press("Escape"); ok &&= eq(base) && c.sp === 0xFFEE; }
+  check("dentro de una app, otra tecla cambia a esa app y la misma la cierra", ok); m.press("F1"); const menu = c.lcd.slice(), enMenu = same(m.log, D.opciones); m.press("F1"); check("F1 abre y cierra el menu", enMenu && eq(base));
+  m.press("F4"); m.press("F1"); check("F1 dentro de una app la cierra y abre el menu", eq(menu)); m.press("F3"); check("con el menu abierto, F3 abre Horario", eq(cierra.F3)); m.press("Escape"); check("y al cerrar queda el escritorio", eq(base));
+  for (const k of ["ArrowRight", "ArrowRight", "ArrowRight"]) m.press(k); const reloj = c.lcd.slice(); m.press("Enter"); m.press("F5"); ok = eq(cierra.F5); m.press("Escape"); ok &&= eq(reloj); m.press("Enter"); m.press("F1"); m.press("F1"); check("con el calendario abierto tambien sirven las teclas de la barra", ok && eq(reloj));
+
+  const niveles = [0, 1, 2, 3, 4, 200].map(b => { const m = machine("2026-12-28T10:41:00", 0, c => { c.bateria = b; }); let n = 0, col; for (let y = 215; y < 231; y++) { const v = m.c.lcd[y * 320 + 306]; if (v !== arte.simbolos.C_HUECO) { n++; col = v; } } return [n, col]; });
+  const {C_ROJO, C_AMAR, C_VERDE} = arte.simbolos; check("la pila de la barra crece con la carga y cambia de color", same(niveles, [[0, undefined], [4, C_ROJO], [8, C_AMAR], [12, C_VERDE], [16, C_VERDE], [16, C_VERDE]]), JSON.stringify(niveles));
+  // En la punta derecha de la barra, y la hora y la fecha más anchas nunca la tocan ni llegan al último icono
+  { const limpia = machine("2026-12-28T10:41:00", 0, c => { c.bateria = 4; }).c.lcd; let toca = 0; for (let mes = 1; mes <= 12; mes++) for (const hora of ["00:00", "20:48"]) { const l = machine(`2026-${String(mes).padStart(2, "0")}-28T${hora}:00`, 0, c => { c.bateria = 4; }).c.lcd; for (let y = 206; y < 236; y++) for (const x of [240, 241, 242, 243, 294, 295, 296, 297, 298, 299, 300, 301, 306, 311]) toca += l[y * 320 + x] !== limpia[y * 320 + x]; }
+    check("la pila va en la punta derecha y ninguna hora o fecha la toca", !toca && limpia[222 * 320 + 301] === 0xFFFF && limpia[222 * 320 + 311] === 0xFFFF, toca + " puntos"); }
+  { const m = machine("2026-12-28T10:41:00"); m.c.bateria = 1; m.t += 60; m.idle(); m.idle(); check("y se pone al dia cada minuto", m.c.lcd[222 * 320 + 306] === arte.simbolos.C_HUECO); }
+
+  const e = machine("2026-12-28T10:41:00"), eb = e.c.lcd.slice(), prende = (m, t = 0) => { m.c.keys.clear(); m.t += t; m.c.enciende(); m.log = []; m.idle(); m.idle(); };
+  const apaga = () => { e.c.keys.add(ON); for (let k = 0; k < 40; k++) e.c.run(20000); const no = !e.c.apagada; e.c.keys.clear(); e.c.run(3e7); return no && e.c.apagada && !e.c.visible; };
+  check("ON apaga desde el escritorio, al soltarla", apaga() && e.c.variable(D.recuerdo)?.length === D.guardado[1]); prende(e); check("y al encender aparece Brisa, identica", e.c.visible && e.c.p3 === 0x0B && e.c.lcd.every((v, i) => v === eb[i]) && e.c.sp === 0xFFEE && !e.c.ei && e.c.p20 === 1);
+  e.press("F4"); check("ON apaga desde una app", apaga()); prende(e); check("y al encender esta el escritorio", e.c.lcd.every((v, i) => v === eb[i]) && e.c.sp === 0xFFEE);
+  apaga(); prende(e, 86400); const otro = expected("2026-12-29T10:41:00"); check("si paso un dia apagada, al encender esta al dia", same(e.log, otro.desk), JSON.stringify(e.log)); e.t -= 86400; e.idle(); e.idle();
+  for (const k of ["ArrowDown", "ArrowRight", "ArrowRight", "Enter"]) e.press(k); for (let k = 0; k < D.temas.length + 2; k++) e.press("ArrowDown"); check("Ajustes: el inicio automatico viene encendido", e.v("auto") === 1 && e.log.includes("Encender directo en Brisa") && e.log.includes("sí")); e.press("Enter"); save(e.c, "ajustes"); check("y se puede apagar", e.v("auto") === 0 && e.log.includes("no"));
+  e.press("Escape"); e.c.keys.add(ON); for (let k = 0; k < 40; k++) e.c.run(20000); e.c.keys.clear(); e.c.run(5e6); check("sin inicio automatico, ON sale a la calculadora", e.c.done === 0x4027 && !e.c.apagada && e.c.variable(D.recuerdo)[9] === 0);
+}
+
+// Notas y Archivos
+if (limpio.notas.length < 3) {
+  const m = machine("2026-12-28T10:41:00"), c = m.c, base = c.lcd.slice(), n = limpio.notas.length, cuantas = !n ? "Todavía no hay notas" : n === 1 ? "1 nota" : `${n} notas`, filas = limpio.notas.flatMap(x => ["\ue004", x.texto.split("\n")[0]]);
+  m.press("F5"); check("Notas con pocas o ninguna", m.log.includes(cuantas) && filas.every(t => m.log.includes(t)), JSON.stringify(m.log)); m.press("Enter"); m.press(0x56); m.press("Escape"); check("escribe una", leerNota(c.variable("BrisaN" + "ABC"[n]), arte) === "a"); m.press("Escape");
+  m.press("F2"); for (let k = 0; k <= n; k++) { m.press("Delete"); m.press("Enter"); } check("Archivos: borra todas", !Object.keys(c.variables).some(k => k.startsWith("BrisaN")), JSON.stringify(m.log)); const vacio = m.log; for (const k of ["ArrowDown", "ArrowUp", "Delete"]) m.press(k); check("y vacio no se rompe", m.v("enapp") === 1 && vacio.length > 0, JSON.stringify(vacio)); m.press("Escape"); check("al cerrar queda igual", c.lcd.every((v, i) => v === base[i]) && c.sp === 0xFFEE);
+} else {
+  // tecla de cada letra, como estan impresas en la calculadora
+  const T = Object.fromEntries("a56 b46 c36 d55 e45 f35 g25 h15 i54 j44 k34 l24 m14 n53 o43 p33 q23 r13 s52 t42 u32 v22 w12 x51 y41 z31 θ21 ?20 .30 ,47 :37 -26".split(" ").map(s => [s[0], parseInt(s.slice(1), 16)])); T[" "] = 0x40; T['"'] = 0x11;
+  const NUM = Object.fromEntries("140 241 331 421".split(" ").map(() => [])); Object.entries({0: 0x40, 1: 0x41, 2: 0x31, 3: 0x21, 4: 0x42, 5: 0x32, 6: 0x22, 7: 0x43, 8: 0x33, 9: 0x23, "+": 0x11, "×": 0x13, "÷": 0x14, "^": 0x15, "(": 0x34, ")": 0x24, ".": 0x30, ",": 0x44, "²": 0x54, "√": 0x55, x: 0x47, "→": 0x51, "=": 0x56, "<": 0x46, ">": 0x36, "∫": 0x45, "°": 0x35, "π": 0x25, "%": 0x26, ":": 0x37}).forEach(([k, v]) => { NUM[k] = v; });
+  const ALPHA = 0x57, SEC = 0x65, N = D.simbolos.NOTA ?? 0xE8C0, S = D.signos, ISO = "2026-12-28T10:41:00";
+  const lee = c => { let s = "", a = N; for (; c.rd(a) !== 255; a++) s += c.rd(a) === 254 ? "\n" : S[c.rd(a)]; return s; }, titulo = t => t.split("\n")[0].slice(0, 46) || "Sin título", G = limpio.notas.map(n => n.texto), en = (c, k) => { const v = c.variable("BrisaN" + "ABCDEFGHIJKLMNOPQRST"[k]); return v && leerNota(v, arte); };
+  let m = machine(ISO), c = m.c; const base = c.lcd.slice(), eq = b => c.lcd.every((v, i) => v === b[i]); m.press("F5"); save(c, "notas");
+  const PIE = "ENTER: abrir     DEL: borrar"; check("Notas: lista", same(m.log, [PIE, `${G.length} notas`, "+  Escribir una nota", ...G.flatMap(g => ["\ue004", titulo(g)])]), JSON.stringify(m.log));
+  m.press("Delete"); check("Notas: DEL en la primera fila no hace nada", m.v("hd") === 0 && !m.log.includes("¿Borrar esta nota?"));
+  m.press("Enter"); check("Notas: escribir una nueva", c.pc === D.teclaN && lee(c) === ""); const dentro = "abcdefghijklmnopqrstuvwxyzθ?.,:- \""; for (const l of dentro) m.press(T[l]); check("cada letra sale con la tecla que la lleva impresa", lee(c) === dentro, lee(c));
+  m.press(ALPHA); for (const l of "abcz") m.press(T[l]); m.press(ALPHA); const cifras = Object.keys(NUM).filter(k => k.length === 1).join(""); for (const l of cifras) m.press(NUM[l]); m.press(ALPHA); m.press(T.a); check("ALPHA: mayusculas, numeros y signos, y vuelve", lee(c) === dentro + "ABCZ" + cifras + "a", lee(c));
+  const vueltas = [["a", "áα@a"], ["n", "ñn"], ["u", "úüu"], ["?", "¿!¡?"], [".", ";·."]]; let ok = true; for (const [l, v] of vueltas) { m.press(T[l]); for (const q of v) { m.press(SEC); ok &&= lee(c).endsWith(q); } } check("2ND cambia la ultima letra por sus variantes, y da la vuelta", ok);
+  m.press("Enter"); m.press(T.y); const escrita = lee(c); check("ENTER baja de renglon", escrita.endsWith("\ny")); save(c, "nota"); m.press("Escape");
+  check("CLEAR guarda la nota, archivada, y vuelve a la lista", en(c, G.length) === escrita && !!c.variables["BrisaN" + "ABCDEFGH"[G.length]].dir && m.log.includes(`${G.length + 1} notas`)); G.push(escrita);
+  for (let k = 0; k < G.length; k++) { m.press("ArrowDown"); m.press("Enter"); ok &&= lee(c) === G[k]; const quien = c.variables["BrisaN" + "ABCDEFGH"[k]]; m.press("Escape"); ok &&= c.variables["BrisaN" + "ABCDEFGH"[k]] === quien && m.v("hd") === k + 1; } check("Notas: abre cada una, y si no cambia no la vuelve a grabar", ok);
+  m.press("Delete"); const pregunta = m.log.includes("¿Borrar esta nota?"); m.press("Escape"); ok = !!en(c, G.length - 1); m.press("Delete"); m.press("Enter"); check("Notas: DEL pregunta, conserva o borra", pregunta && ok && !en(c, G.length - 1) && m.log.includes(`${G.length - 1} notas`) && m.v("hd") === G.length - 1); G.pop();
+  m.press("Escape"); check("Notas: al cerrar el escritorio queda identico", eq(base) && c.sp === 0xFFEE);
+  m.press("F2"); save(c, "archivos"); check("Archivos: cada nota con lo que ocupa", same(m.log, [PIE, "Calculadora  >  Notas", ...G.flatMap(g => ["\ue004", titulo(g), `${[...g].length} B`])]), JSON.stringify(m.log));
+  m.press("ArrowDown"); m.press("Enter"); ok = lee(c) === G[1]; m.press(T.z); m.press("Escape"); G[1] += "z"; check("Archivos: abre y guarda", ok && en(c, 1) === G[1]); m.press("Delete"); m.press("Enter"); G.splice(1, 1); check("Archivos: borra", !en(c, 1) && m.log.includes(titulo(G[1])) && m.v("ln") === G.length);
+  m.press("F5"); m.press("Enter"); m.press(T.h); m.press("Escape"); check("una nota nueva ocupa la casilla libre", en(c, 1) === "h"); m.press("Enter"); m.press("Escape"); check("una nota nueva vacia no se guarda", m.v("ln") === G.length + 2 && !en(c, G.length + 1));
+  m.press("ArrowDown"); m.press("ArrowDown"); m.press("Enter"); m.press("Delete"); m.press("Escape"); check("si se deja vacia una que existia, se borra", !en(c, 1));
+
+  // Teclas de la barra, ON y el reposo mientras se escribe: siempre guarda antes
+  m.press("ArrowUp"); m.press("ArrowUp"); m.press("Enter"); for (const l of "una") m.press(T[l]); m.press("F4"); check("F4 mientras se escribe guarda y abre Tareas", en(c, 1) === "una" && m.v("app") === 4); m.press("Escape"); check("y al cerrar queda el escritorio", eq(base) && c.sp === 0xFFEE);
+  m.press("F5"); m.press("Enter"); m.press(T.b); c.keys.add(ON); for (let k = 0; k < 60; k++) c.run(20000); c.keys.clear(); c.run(3e7); check("ON mientras se escribe guarda y apaga", c.apagada && Object.values(c.variables).length > 2 && G.length + 2 === Object.keys(c.variables).filter(k => k.startsWith("BrisaN")).length); c.enciende(); m.idle(); m.idle(); check("y al encender esta el escritorio", eq(base) && c.sp === 0xFFEE);
+  { const t0 = m.t, a = c.t; m.press("F5"); m.press("Enter"); m.press(T.c); let n = 0; while (!c.apagada && ++n < 8) { m.t += 60; m.idle(); } check("tras cinco minutos quieta guarda y se apaga", c.apagada && G.length + 3 === Object.keys(c.variables).filter(k => k.startsWith("BrisaN")).length, n); m.t = t0; c.enciende(); m.idle(); m.idle(); }
+
+  // Teclas como las de verdad: al presionar y al soltar rebotan, y se tocan en cualquier momento, no cuando el programa las espera
+  { const m = machine(ISO, 0, () => {}), c = m.c; let r = 9; const al = n => (r = r * 48271 % 2147483647) % n, ms = n => c.run(n * 15000), rebota = (k, t) => { for (const fin = c.t + t * 15000; c.t < fin;) { c.keys.has(k) ? c.keys.delete(k) : c.keys.add(k); ms(0.2 + al(18) / 10); } };
+    const toca = (k, dura = 60 + al(120)) => { ms(al(40)); rebota(k, 6); c.keys.add(k); ms(dura); rebota(k, 14); c.keys.delete(k); ms(70 + al(60)); };
+    const apps = []; for (let i = 0; i < 5; i++) for (const k of ["F2", "F3", "F4", "F5"]) { toca(TECLAS[k], 700); apps.push(m.v("app")); } const uno = apps.slice(0, 4); check("F2 a F5 con teclas que rebotan abren siempre la suya", new Set(uno).size === 4 && uno.every(a => a > 0) && apps.every((a, i) => a === uno[i % 4]), apps.join());
+    toca(TECLAS.Escape, 700); toca(TECLAS.F5, 700); toca(TECLAS.Enter, 700); const frase = "la gota oo se cae del ala y no hace ruido"; for (const l of frase) toca(T[l]); check("un toque escribe una sola letra aunque la tecla rebote", lee(c) === frase, lee(c));
+    toca(T.o, 1500); check("dejarla apretada tampoco la repite", lee(c) === frase + "o", lee(c));
+    const larga = (k, t) => { c.keys.add(k); const a = c.ram[0][D.ram.ncur - 0xC000]; ms(t); const n = (a - c.ram[0][D.ram.ncur - 0xC000]) & 255; c.keys.delete(k); ms(100); return n; }, corto = larga(TECLAS.ArrowLeft, 300), seguido = larga(TECLAS.ArrowLeft, 1500); check("las flechas se repiten solo si se dejan apretadas", corto === 1 && seguido >= 8 && seguido <= 25, `${corto} ${seguido}`); }
+
+  // Al azar contra un modelo: el texto, el cursor, y que lo dibujado por partes sea igual a dibujarlo todo de nuevo
+  const an = {}; let s = 5; const az = n => { s = (s * 1103515245 + 12345) & 0x7fffffff; return (s >> 8) % n; }; m = machine(ISO, 0, () => {}); c = m.c; m.press("F5"); m.press("Enter"); let txt = [], cur = 0, mal = ""; const reg = ["pc", "sp", "a", "f", "b", "c", "d", "e", "h", "l", "p7", "pf", "t", "row", "col", "idx", "ei"];
+  for (let i = 0; i < 900 && !mal; i++) {
+    const r = az(100), pon = l => { if (txt.length < 999) txt.splice(cur++, 0, l); };
+    if (r < 62) { const l = "abcdefghijklmnopqrstuvwxyz ,.    eaos"[az(37)]; m.press(T[l]); pon(l); } else if (r < 67) { m.press("Enter"); pon("\n"); } else if (r < 76) { m.press("Delete"); if (cur) txt.splice(--cur, 1); }
+    else if (r < 82) { m.press("ArrowLeft"); if (cur) cur--; } else if (r < 88) { m.press("ArrowRight"); if (cur < txt.length) cur++; }
+    else if (r < 98) { const antes = cur; m.press(r < 93 ? "ArrowUp" : "ArrowDown"); cur = m.vv("ncur") - N; if (r < 93 ? cur > antes : cur < antes) mal = "sentido " + i; } else { m.press(SEC); if (cur) txt[cur - 1] = [...lee(c)][cur - 1]; }
+    if (lee(c) !== txt.join("")) mal = "texto " + i; if (m.vv("ncur") - N !== cur) mal = "cursor " + i;
+    const est = Object.fromEntries(reg.map(k => [k, c[k]])), ram = c.ram.map(q => q.slice()), R = {...c.reg}, antes = c.lcd.slice();
+    for (let y = 36; y < 172; y++) c.lcd.fill(arte.simbolos.C_BODY, y * 320 + 16, y * 320 + 306); for (const a of [D.simbolos.pintaT, D.simbolos.cursor]) { c.push(0x7FF0); c.pc = a; while (c.pc !== 0x7FF0) c.step(); }
+    if (!eq(antes)) mal ||= "dibujo " + i; c.lcd.set(antes); Object.assign(c, est); c.ram.forEach((q, k) => q.set(ram[k])); c.reg = R; c.map();
+  }
+  check("Notas: 900 teclas al azar, texto, cursor y dibujo correctos", !mal && txt.length > 300, mal); m.press("Escape"); check("y se guarda tal cual", en(c, 0) === txt.join(""));
+
+  // Lo que puede salir mal
+  const larga = "x".repeat(999); m = machine(ISO, 0, c => { c.ponVariable("BrisaNA", empacarNota(larga, arte)); c.archiva("BrisaNA"); }); c = m.c; m.press("F5"); m.press("ArrowDown"); m.press("Enter"); m.press(T.a); check("una nota llena lo dice y no se daña", lee(c) === larga && m.log.includes("La nota está llena")); m.press("Delete"); m.press(T.b); m.press("Escape"); check("al borrar una letra vuelve a caber", en(c, 0) === larga.slice(1) + "b");
+  m = machine(ISO, 0, c => { for (const k of "ABCDEFGHIJKLMNOPQRST") { c.ponVariable("BrisaN" + k, empacarNota("Nota " + k, arte)); c.archiva("BrisaN" + k); } }); c = m.c; m.press("F5"); ok = m.log.includes("20 notas"); m.press("Enter"); check("con 20 notas dice que no caben mas", ok && m.log.includes("Ya tienes 20 notas") && c.pc === D.espera); m.press("Enter"); for (let k = 0; k < 20; k++) m.press("ArrowDown"); m.press("Delete"); m.press("Enter"); check("y al borrar la ultima la lista queda bien", m.v("ln") === 20 && m.v("hd") === 19 && m.log.includes("Nota S") && !en(c, 19));
+  for (const sin of [true, "error"]) { m = machine(ISO, 0, () => {}); c = m.c; c.sinFlash = sin; m.press("F5"); m.press("Enter"); m.press(T.a); m.press("Escape"); check(`si no se puede archivar (${sin === true ? "sin avisar" : "con error"}), la nota queda en la RAM`, en(c, 0) === "a" && typeof c.variables.BrisaNA === "number" && m.log.includes("1 nota") && c.sp > 0xFF00); m.press("ArrowDown"); m.press("Enter"); ok = lee(c) === "a"; c.sinFlash = false; m.press(T.b); m.press("Escape"); check("y se puede abrir, cambiar y archivar despues", ok && en(c, 0) === "ab" && !!c.variables.BrisaNA.dir); m.press("Escape"); check("la pila queda equilibrada", c.sp === 0xFFEE); }
+  // Casi sin RAM: no cabe ni la nota; se ofrece borrar otra ahi mismo
+  m = machine(ISO, 0, c => { c.ponVariable("BrisaNA", empacarNota("y".repeat(900), arte)); c.ponVariable("BrisaNB", empacarNota("otra", arte)); }); c = m.c; const fps = () => { const q = c.ram[1]; return q[0x1E05] | q[0x1E06] << 8; }, justo = m.vv("ddes") - 200, lleno = () => { const q = c.ram[1], v = justo - (c.ocupa ?? 0); q[0x1E05] = v & 255; q[0x1E06] = v >> 8; };
+  lleno(); m.press("F5"); m.press("Enter"); for (let k = 0; k < 150; k++) { c.ram[0][N - 0xC000 + k] = 65 + k % 20; } c.ram[0][N - 0xC000 + 150] = 255; { const f = N + 150, a = D.ram.nfin - 0xC000; c.ram[0][a] = f & 255; c.ram[0][a + 1] = f >> 8; } m.press("ArrowRight"); m.press(T.a); const mia = lee(c); m.press("Escape");
+  check("sin espacio avisa y no pierde lo escrito", m.log.includes("No hay espacio para guardar la nota") && lee(c) === mia); save(c, "sinespacio"); m.press("Escape"); check("CLEAR sigue escribiendo", c.pc === D.teclaN && lee(c) === mia); m.press(T.b); const mia2 = lee(c); m.press("Escape"); m.press("Enter"); check("ENTER enseña las notas para borrar una", m.log.includes("ENTER: borrar     CLEAR: volver") && m.log.includes("900 B"));
+  c.ocupa = 900; const quita = c.quitaVariable; c.quitaVariable = function (n) { quita.call(this, n); if (n === "BrisaNA") lleno(); }; m.press("Enter"); check("y al borrarla se guarda", !en(c, 0) || en(c, 2) === mia2 || en(c, 0) === mia2, JSON.stringify(Object.keys(c.variables))); check("la nota guardada esta completa", [0, 2].some(k => en(c, k) === mia2)); m.press("Escape"); check("la pila queda equilibrada", c.sp === 0xFFEE, c.sp.toString(16));
+  // Con foto de fondo: archivar puede mover la foto de lugar
+  const paleta = Array.from({length: 256}, (_, i) => i * 257), pag = Array.from({length: 9}, (_, k) => Uint8Array.from({length: 16384}, (_, i) => (i * 7 + k * 13 >> 3) & 255)), foto = empacarFoto({nombre: "Mia", paleta, paginas: pag}, arte);
+  m = machine(ISO, 0, c => c.ponFoto(foto)); c = m.c; m.set("tema", D.temas.length); m.press("F4"); m.press("Escape"); const fondo = c.lcd.slice(); ok = m.v("hayf") === 1; c.mueve = true; for (const l of "ab") { m.press("F5"); m.press("Enter"); m.press(T[l]); m.press("Escape"); m.press("Escape"); } check("con foto de fondo, guardar notas no la daña aunque la Flash se reacomode", ok && m.v("hayf") === 1 && eq(fondo) && en(c, 0) === "a" && en(c, 1) === "b"); check("Notas: ningun texto se corta", ![...cuts].some(t => t.length < 46 && /[A-Z¿].* /.test(t) && !limpio.notas.some(n => n.texto.startsWith(t))), [...cuts].join(" | "));
 }
 
 // Como app: guarda al salir, respeta lo ajeno, y corre en cualquier pagina
@@ -169,12 +299,24 @@ if (datos.tareas.length && G0) {
   const guardada = k.variable(D.recuerdo); k = nuevo(D.prog, c => c.ponVariable(D.recuerdo, guardada)); check("y al volver a entrar lo usa", k.ram[0][D.ram.anim - 0xC000] === 0);
   k.ram[0][D.ram.burb - 0xC000] = 0; fuera(k); check("la segunda vez actualiza la misma variable", k.done === 0x4027 && k.variable(D.recuerdo)[7] === 0);
   const ajena = new Uint8Array(12).fill(9); k = nuevo(D.prog, c => c.ponVariable(D.recuerdo, ajena)); fuera(k); check("si la variable no es suya, no la toca", k.done === 0x4027 && same([...k.variable(D.recuerdo)], [...ajena]));
-  const casi = c => { const m = c.ram[1]; m[0x1E05] = 0x10; m[0x1E06] = 0xF0; }; k = nuevo(D.prog, casi); check("sin RAM libre avisa y no empieza", k.done === 0x44B0 && !k.ram[0].some(v => v));
+  const casi = c => { const m = c.ram[1]; m[0x1E05] = 0x10; m[0x1E06] = 0xE8; }; k = nuevo(D.prog, casi); check("sin RAM libre avisa y no empieza", k.done === 0x44B0 && !k.ram[0].some(v => v));
   const uno = nuevo().lcd; check("se ve igual en otras paginas de la Flash, tambien al cruzar la 80h", [0x8A, 0x60].every(p => nuevo(p).lcd.every((v, i) => v === uno[i])));
   const e = new Calc(pages, D.prog, () => secs("2026-12-28T10:41:00")); e.pc = D.inicio; e.ram[0].fill(0x5A); e.keys.add(TECLAS.Enter); e.run(15e6 * 1.5);
   const quieta = e.ram[0][D.ram.viva - 0xC000] === 1; e.keys.clear(); e.run(3e6); e.keys.add(TECLAS.Enter); e.run(15e6); check("abrirla con ENTER apretado no abre nada; al soltarlo y presionarlo si", quieta && e.ram[0][D.ram.viva - 0xC000] !== 1);
   const f = nuevo(); f.keys.add(TECLAS.Escape); f.run(15e6); const espera = f.done === null; f.keys.clear(); f.run(5e6); check("no sale hasta que sueltan la tecla", espera && f.done === 0x4027);
-  const r = new Calc(pages, D.prog, () => secs("2026-12-28T10:41:00") + Math.floor(r.t / 15e6 * 60)); r.pc = D.inicio; r.run(4.5 * 15e6); const sigue = r.done === null; r.run(3 * 15e6); check("tras cinco minutos sin teclas sale sola", sigue && r.done === 0x4027 && r.p7 === 0x81);
+  for (const auto of [1, 0]) {
+    const r = new Calc(pages, D.prog, () => secs("2026-12-28T10:41:00") + Math.floor(r.t / 15e6 * 60)); r.pc = D.inicio; while (r.pc !== D.espera) r.step(); r.ram[0][D.ram.auto - 0xC000] = auto; r.run(4 * 15e6); const sigue = r.done === null && !r.apagada; r.run(3 * 15e6);
+    check(auto ? "tras cinco minutos sin teclas se apaga, y guardo lo que recuerda" : "sin inicio automatico, tras cinco minutos sale al sistema", sigue && r.p7 === 0x81 && (auto ? r.apagada && r.done === null && r.variable(D.recuerdo)?.length === D.guardado[1] : r.done === 0x4027 && !r.apagada));
+  }
+}
+
+// Con animaciones cada pantalla termina igual que sin ellas, se abra desde donde se abra
+{
+  const A = machine("2026-12-28T10:41:00", 1), B = machine("2026-12-28T10:41:00", 0); let mal = ""; for (const m of [A, B]) m.set("burb", 0);
+  const pasos = [["F2", "Escape", "F3", "F4", "F2", "F5", "F2", "F2", "F1", "F1"], ["ArrowRight", "F2", "Escape", "ArrowRight", "ArrowRight", "Enter", "Escape", "Enter", "F2", "Escape", "ArrowDown", "Enter", "F2", "Escape", "ArrowDown", "Enter", "Escape", "Enter", "F4", "F1", "F2", "Escape"], ...Array.from({length: 8}, (_, k) => ["F1", k, "Enter", "Escape"])];
+  for (const ks of pasos) for (const [i, k] of ks.entries()) { for (const m of [A, B]) if (typeof k === "string") m.press(k); else while (m.v("mn") !== k) m.press(m.v("mn") < k ? "ArrowDown" : "ArrowUp"); const reloj = j => (j % 320 - 257) ** 2 + ((j / 320 | 0) - 42) ** 2 < 28 ** 2, dif = []; A.c.lcd.forEach((v, j) => { if (v !== B.c.lcd[j] && !reloj(j)) dif.push(j); });  // el segundero solo se mueve con animaciones
+    if (dif.length && !(ks[1] === 5 && k === "Enter")) mal ||= `${ks.slice(0, i + 1).join(" ")}: ${dif.length} puntos distintos, el primero en ${dif[0] % 320},${dif[0] / 320 | 0}`; }
+  check("con animaciones, cada pantalla termina igual que sin ellas", !mal, mal);
 }
 
 // Animaciones: tras mucho movimiento, al detenerlas no debe quedar ningun rastro

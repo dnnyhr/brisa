@@ -9,7 +9,11 @@ W, H, SS = 320, 240, 3
 CX, CY, PW, PH = (38, 100, 162), (42, 124), 60, 80
 ICONS = [(k, n, CX[i % 3], CY[i // 3]) for i, (k, n) in enumerate((
     ("chat", "Chat"), ("hoy", "Hoy"), ("horario", "Horario"),
-    ("formula", "Fórmulas"), ("tareas", "Tareas"), ("ajustes", "Ajustes")))]
+    ("notas", "Notas"), ("tareas", "Tareas"), ("ajustes", "Ajustes")))]
+# Las apps que no tienen icono en el escritorio: Pendientes sale de su widget y Archivos de la barra
+APPS = [(k, n) for k, n, _, _ in ICONS] + [("pendientes", "Pendientes"), ("archivos", "Archivos")]
+WIDGETS = [(204, 8, 108, 88), (204, 102, 108, 44), (204, 152, 108, 44)]
+BAR = (("archivos", 103), ("horario", 134), ("tareas", 165), ("notas", 196))  # en el orden de F2 a F5
 SPOTS = [(x - PW // 2, y - 29) for _, _, x, y in ICONS]
 
 
@@ -73,12 +77,12 @@ def scene(selected, theme):
     s += glass(204, 8, 108, 88) + '<circle cx="258" cy="43" r="30" fill="#4cc3ee"/><circle cx="258" cy="43" r="28" fill="#f6fdff"/>'
     s += '<ellipse cx="258" cy="29" rx="21" ry="12" fill="#8fdcf5" fill-opacity=".35"/>'
     s += "".join('<path d="M258 18v3.5" transform="rotate(%d 258 43)" stroke="#5aa9cf" stroke-width="1.4"/>' % a for a in range(0, 360, 30))
-    s += glass(204, 102, 108, 44) + glass(204, 152, 108, 28)
+    s += glass(*WIDGETS[1]) + glass(*WIDGETS[2])
     s += '<rect x="4" y="206" width="312" height="30" rx="10" fill="url(#bar)"/><rect x="9" y="207.5" width="302" height="8" rx="4" fill="url(#wg)"/>'
     s += '<rect x="9" y="210" width="74" height="22" rx="9" fill="url(#btn)"/><rect x="12" y="211" width="68" height="8" rx="4" fill="url(#wg)"/>'
     s += '<path d="M24 212.5q8.6 9.8 5.8 13.6a6.4 6.4 0 0 1-11.6 0q-2.8-3.8 5.8-13.6z" fill="#fff"/>' + text("Menú", 56, 226, 14)
-    for k, x in (("chat", 111), ("hoy", 147), ("horario", 183)):
-        s += im.orb(k, x, 220.5, 1.1)
+    for k, x in BAR:
+        s += im.orb(k, x, 220.5, 1.2)
     return s
 
 
@@ -106,7 +110,7 @@ def render(selected, theme="paisaje"):
 # Ventana de vidrio: WX..WX+WW con sombra; el cuerpo liso lo pinta el programa.
 WX, WY, WW, WH = 2, 2, 316, 204
 BX, BY, BW, BH = 11, 34, 298, 162
-TX, TY, TW, TH = 11, 8, 110, 22
+TX, TY, TW, TH = 11, 9, 100, 20
 AERO = """<linearGradient id="aero" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4fcff" stop-opacity=".78"/><stop offset=".07" stop-color="#cfeefc" stop-opacity=".42"/><stop offset=".075" stop-color="#7fc4e8" stop-opacity=".4"/><stop offset=".16" stop-color="#b9e6fa" stop-opacity=".55"/><stop offset="1" stop-color="#8fd0ee" stop-opacity=".5"/></linearGradient>
 <linearGradient id="roja" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3b3a4"/><stop offset=".46" stop-color="#d4664f"/><stop offset=".5" stop-color="#b3240f"/><stop offset="1" stop-color="#ee7a4e"/></linearGradient>"""
 
@@ -152,24 +156,24 @@ def window_layers():
     s += '<path d="M271.2 5h35.6v10.6a3 3 0 0 1-3 3h-29.6a3 3 0 0 1-3-3z" fill="none" stroke="#fff" stroke-opacity=".5"/>'
     s += '<path d="M285 8.2l8 7.6M293 8.2l-8 7.6" stroke="#5c1408" stroke-width="4.2" stroke-linecap="round" stroke-opacity=".6"/>'
     s += '<path d="M285 8.2l8 7.6M293 8.2l-8 7.6" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>'
-    # Los seis titulos en una hoja, cada uno en su cuadro de TW x TH
+    # Los ocho titulos en una hoja, cada uno en su cuadro de TW x TH
     t = ""
-    for i, (kind, name, _, _) in enumerate(ICONS):
+    for i, (kind, name) in enumerate(APPS):
         a, b = i % 2 * 160, i // 2 * 40
-        t += '<ellipse cx="%s" cy="%s" rx="%s" ry="11" fill="url(#puff)"/>' % (a + 26 + len(name) * 3.6, b + 12, 14 + len(name) * 4.6)
-        t += im.orb(kind, a + 11, b + 11, 1.02) + text(name, a + 25, b + 16.2, 13, "#08263f", "start")
+        t += '<ellipse cx="%s" cy="%s" rx="%s" ry="10" fill="url(#puff)"/>' % (a + 24 + len(name) * 3.4, b + 10, min(48, 14 + len(name) * 4.2))
+        t += im.orb(kind, a + 11, b + 10, 1.02) + text(name, a + 25, b + 15.2, 13, "#08263f", "start")
     return mask, layer(s), layer(t)
 
 
 def windows(plain, layers):
-    """Marco (cuatro tiras: arriba, izquierda, derecha, abajo) y los seis titulos ya mezclados."""
+    """Marco (cuatro tiras: arriba, izquierda, derecha, abajo) y los ocho titulos ya mezclados."""
     mask, frame, titles = layers
     soft = blur([list(r) for r in plain])
     under = [[tuple(b * a + p * (1 - a) for b, p in zip(q, v)) for q, v, (_, a) in zip(r, o, m)] for r, o, m in zip(soft, plain, solid(mask))]
     glass_ = over(frame, under)
     strips = [[(x, y, glass_[y][x]) for y in range(sy, sy + sh) for x in range(sx, sx + sw)] for sx, sy, sw, sh in STRIPS]
     names = []
-    for i in range(6):
+    for i in range(len(APPS)):
         a, b = i % 2 * 160, i // 2 * 40
         part = [r[a:a + TW] for r in titles[b:b + TH]]
         done = over(part, [r[TX:TX + TW] for r in glass_[TY:TY + TH]])

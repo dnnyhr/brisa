@@ -1,4 +1,5 @@
 {
+ "formato": 2,
  "ejemplo": true,
  "nombre": "Ana",
  "horario": [
@@ -121,53 +122,63 @@
    "hecha": false
   }
  ],
- "examenes": [
+ "pendientes": [
   {
-   "materia": "Cálculo",
+   "tipo": "Expo",
+   "detalle": "Biología: la célula",
+   "fecha": "2026-12-20"
+  },
+  {
+   "tipo": "Trabajo",
+   "detalle": "Ensayo de historia",
+   "fecha": "2027-01-05"
+  },
+  {
+   "tipo": "Prueba",
+   "detalle": "Cálculo",
    "fecha": "2027-01-08"
   },
   {
-   "materia": "Física",
+   "tipo": "Prueba",
+   "detalle": "Física",
    "fecha": "2027-01-15"
+  },
+  {
+   "tipo": "Expo",
+   "detalle": "Química orgánica",
+   "fecha": "2027-01-15"
+  },
+  {
+   "tipo": "Evento",
+   "detalle": "Feria de ciencias",
+   "fecha": "2027-02-28"
+  },
+  {
+   "tipo": "Evento",
+   "detalle": "",
+   "fecha": "2027-03-01"
+  },
+  {
+   "tipo": "Tesis",
+   "detalle": "Entrega final",
+   "fecha": "2030-06-15"
   }
  ],
- "formulas": {
-  "Cálculo": [
-   "(x^n)' = n*x^(n-1)",
-   "(sen x)' = cos x",
-   "(cos x)' = -sen x",
-   "(e^x)' = e^x",
-   "(ln x)' = 1/x",
-   "(uv)' = u'v + uv'",
-   "(u/v)' = (u'v-uv')/v²",
-   "∫x^n = x^(n+1)/(n+1)+C",
-   "∫1/x = ln x + C",
-   "∫u dv = uv - ∫v du"
-  ],
-  "Física": [
-   "v = v0 + a*t",
-   "x = x0 + v0*t + a*t²/2",
-   "v² = v0² + 2a*d",
-   "F = m*a",
-   "Ec = m*v²/2",
-   "Ep = m*g*h",
-   "p = m*v",
-   "T = 2π√(L/g)"
-  ],
-  "Álgebra": [
-   "x = (-b±√(b²-4ac))/2a",
-   "(a+b)² = a²+2ab+b²",
-   "a²-b² = (a+b)(a-b)",
-   "det 2x2 = ad - bc",
-   "log(ab) = log a + log b"
-  ],
-  "Química": [
-   "n = m/M",
-   "PV = nRT",
-   "M = n/V",
-   "pH = -log[H+]",
-   "C1*V1 = C2*V2"
-  ],
-  "Vacía": []
- }
+ "notas": [
+  {
+   "texto": "Cálculo\n(x^n)' = n*x^(n-1)\n(sen x)' = cos x\n(cos x)' = -sen x\n(e^x)' = e^x\n(ln x)' = 1/x\n(uv)' = u'v + uv'\n(u/v)' = (u'v-uv')/v²\n∫x^n = x^(n+1)/(n+1)+C\n∫1/x = ln x + C\n∫u dv = uv - ∫v du"
+  },
+  {
+   "texto": "Física\nv = v0 + a*t\nx = x0 + v0*t + a*t²/2\nv² = v0² + 2a*d\nF = m*a\nEc = m*v²/2\nEp = m*g*h\np = m*v\nT = 2π√(L/g)"
+  },
+  {
+   "texto": "Álgebra\nx = (-b±√(b²-4ac))/2a\n(a+b)² = a²+2ab+b²\na²-b² = (a+b)(a-b)\ndet 2x2 = ad - bc\nlog(ab) = log a + log b"
+  },
+  {
+   "texto": "Química\nn = m/M\nPV = nRT\nM = n/V\npH = -log[H+]\nC1*V1 = C2*V2"
+  },
+  {
+   "texto": "Vacía"
+  }
+ ]
 }

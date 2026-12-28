@@ -148,16 +148,14 @@ def landscape():
                grass(0, 1600, lambda x: 1004 + 6 * math.sin(x / 60), 62, 7, ("#a5ee35", "#7ad425", "#4fb81a", "#2c8f16", "#15701a")), "".join(bubble(*b) for b in ((585, 150, 30), (1500, 330, 44), (1392, 560, 20), (930, 330, 15), (70, 700, 24)))))
 
 
-# Los mismos iconos redondos de la calculadora, y dos nuevos para el editor
-EXTRA = {"examenes": (("#ffd0d6", "#e8536c", "#9c1f3a"),
-                      '<rect x="-3.8" y="-5" width="7.6" height="10" rx="1.2" fill="#fff"/><path d="M-1.900-2.400H1.900M-1.900-.2H1.900M-1.900 2H.4" stroke="#b52a47" stroke-width="1.100" stroke-linecap="round"/>'),
-         "fondos": (("#c4fff2", "#22b3a0", "#0a6b64"),
+# Los mismos iconos redondos de la calculadora, y uno nuevo para el editor
+EXTRA = {"fondos": (("#c4fff2", "#22b3a0", "#0a6b64"),
                     '<rect x="-5" y="-4" width="10" height="8.200" rx="1.300" fill="#fff"/><circle cx="-2.200" cy="-1.500" r="1.100" fill="#f0a51c"/><path d="M-4 3.200L-.8-.2 1 1.600 2.400.2 4 2V2.500a.7.7 0 0 1-.7.7Z" fill="#0a7a70"/>')}
 
 
 def orbs():
     out = {}
-    for kind in ("horario", "tareas", "formula", "ajustes", "hoy", "chat"):
+    for kind in ("horario", "tareas", "notas", "pendientes", "archivos", "ajustes", "hoy", "chat"):
         out[kind] = '<defs>%s</defs>' % im.orb_defs() + im.DEFS % "" + im.orb(kind, 10, 10, 1.1)
     for kind, (c, mark) in EXTRA.items():
         out[kind] = (im.DEFS % "" + '<defs><radialGradient id="o" cx=".5" cy=".9" r=".95"><stop offset="0" stop-color="%s"/><stop offset=".5" stop-color="%s"/><stop offset="1" stop-color="%s"/></radialGradient></defs>' % c

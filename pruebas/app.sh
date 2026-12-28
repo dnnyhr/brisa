@@ -15,9 +15,9 @@ cat > "$tmp/leer.js" <<'J'
 for (let i = 0; i < 200 && !document.querySelector(".calculadora strong"); i++) await new Promise(r => setTimeout(r, 50));
 return document.querySelector("#materias").innerHTML + " | " + (document.querySelector(".aviso").hidden ? "sin aviso" : document.querySelector(".aviso span").textContent) + " | " + document.querySelector(".calculadora").innerText.replace(/\s+/g, " ");
 J
-echo '{"formato":1,"nombre":"","horario":[{"dia":"lunes","inicio":"08:00","fin":"09:00","materia":"Botánica","salon":""}],"tareas":[],"examenes":[],"formulas":[]}' > "$tmp/datos/datos.json"
+echo '{"formato":2,"nombre":"","horario":[{"dia":"lunes","inicio":"08:00","fin":"09:00","materia":"Botánica","salon":""}],"tareas":[],"pendientes":[],"notas":[]}' > "$tmp/datos/datos.json"
 revisa "abre lo guardado" "$(corre "$tmp/leer.js")" "Botánica\"></option> | sin aviso"
-printf '{"formato":1,"horar' > "$tmp/datos/datos.json"
+printf '{"formato":2,"horar' > "$tmp/datos/datos.json"
 revisa "si el archivo se daña usa la copia anterior" "$(corre "$tmp/leer.js")" "Botánica\"></option> | El último guardado estaba dañado"
 cat > "$tmp/cerrar.js" <<'J'
 for (let i = 0; i < 200 && !document.querySelector(".calculadora strong"); i++) await new Promise(r => setTimeout(r, 50));

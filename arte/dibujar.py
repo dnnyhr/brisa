@@ -21,7 +21,7 @@ LIT = "#cbe8fa"  # fila elegida del menu
 STYLES = {"NEG": (1, INK, BODY), "TXT": (0, INK, BODY),
           "GRI": (0, GRAY, BODY), "AZU": (1, BLUE, BODY), "MES": (1, INK, LIT), "TABS": (1, "#fff", BLUE), "TABN": (0, INK, TAB),
           "TXTA": (0, INK, NOW), "NEGA": (1, INK, NOW), "GRIA": (0, GRAY, NOW),
-          "WID": (1, "#fff", None), "WIL": (1, "#d8ff8a", None)}
+          "WID": (1, "#fff", None), "WIL": (1, "#d8ff8a", None), "WIN": (0, "#fff", None)}
 
 
 def rgb(s):
@@ -110,8 +110,11 @@ def ring(big, small, color):
     return [r for r in out if r[2] > 0 and r[3] > 0]
 
 
+PANILLO = 2 * len(escena.APPS) + 2  # en la lista de pasos, los marcos de los widgets van despues de las apps y del menu
+
+
 def window_steps():
-    """Por icono, los rectangulos para abrir y cerrar su ventana. El color 0 repone el fondo."""
+    """Por app, los rectangulos para abrir y cerrar su ventana. El color 0 repone el fondo."""
     full = (escena.WX, escena.WY, escena.WW, escena.WH)
     edge = c565("#6fbfe6")
     index, body = [], b""
@@ -119,14 +122,13 @@ def window_steps():
     def pack(rects):
         nonlocal body
         assert len(rects) < 256
-        index.append((0x8000 + 56 + len(body), len(rects)))
+        index.append((0x8000 + 4 * (PANILLO + 2 * len(escena.WIDGETS)) + len(body), len(rects)))
         body += b"".join(x.to_bytes(2, "little") + bytes([y, h]) + w.to_bytes(2, "little") + c.to_bytes(2, "little") for x, y, w, h, c in rects)
-    for x, y in SPOTS:
-        cell = (x, y, PW, PH)
-        steps = []
+    for cell in [(x, y, PW, PH) for x, y in SPOTS] + [escena.WIDGETS[2], (escena.BAR[0][1] - 11, escena.WY + escena.WH - 24, 22, 22)]:
+        steps = []  # cada paso contiene al anterior: por eso Archivos sale de justo encima de la barra
         for t in (0, .3, .54, .72, .85, .94, 1):  # rapido al principio y suave al final
             a, b = round(cell[0] + (full[0] - cell[0]) * t), round(cell[1] + (full[1] - cell[1]) * t)
-            c, e = round(cell[0] + PW + (full[0] + full[2] - cell[0] - PW) * t), round(cell[1] + PH + (full[1] + full[3] - cell[1] - PH) * t)
+            c, e = round(cell[0] + cell[2] + (full[0] + full[2] - cell[0] - cell[2]) * t), round(cell[1] + cell[3] + (full[1] + full[3] - cell[1] - cell[3]) * t)
             steps.append((a, b, c - a, e - b))
         opening = []
         for old, new in zip(steps, steps[1:]):
@@ -135,22 +137,31 @@ def window_steps():
         closing = []
         for old, new in zip(steps[::-1], steps[-2::-1]):
             closing += ring(old, new, 0) + border(new, edge)
+        if cell[2] != PW:  # los iconos se dibujan enteros al cerrar; el widget y Archivos necesitan el fondo
+            closing.append((*cell, 0))
         pack(opening)
         pack(closing)
     for rects in menu_steps():
         pack(rects)
+    assert len(index) == PANILLO
+    for box in escena.WIDGETS:  # el marco de cada widget: ponerlo y quitarlo
+        pack(glow(*box))
+        x, y, w, h = box
+        pack([(x, y + 7, 3, h - 14, 0), (x + w - 3, y + 7, 3, h - 14, 0)] + [(x, r, 7, 7, 0) for r in (y, y + h - 7)]
+             + [(x + w - 7, r, 7, 7, 0) for r in (y, y + h - 7)] + [(x + 7, r, w - 14, 3, 0) for r in (y, y + h - 3)])
     return b"".join(a.to_bytes(2, "little") + bytes([n, 0]) for a, n in index) + body
 
 
-# Menu: marco de vidrio de MF puntos y siete filas (seis apps y salir), justo encima de la barra
-MX, MW, MF, MROW, TILE = 4, 192, 6, 22, 20
-MH = 2 * MF + 7 * MROW + 8
+# Menu: marco de vidrio de MF puntos y nueve filas (ocho apps y salir), justo encima de la barra
+MX, MW, MF, MROW, TILE = 4, 192, 6, 20, 18
+NROW = len(escena.APPS) + 1
+MH = 2 * MF + NROW * MROW + 8
 MY = 205 - MH
 EXIT = "Salir a la calculadora"
 
 
 def menu_rows():
-    return [MY + MF + 2 + MROW * i + (4 if i == 6 else 0) for i in range(7)]
+    return [MY + MF + 2 + MROW * i + (4 if i == NROW - 1 else 0) for i in range(NROW)]
 
 
 def menu_steps():
@@ -179,7 +190,7 @@ def menu_steps():
     for edge, inner in ((MY, MY + 1), (end - 1, end - 2)):  # orillas con las esquinas recortadas
         opening += [(MX + 2, edge, MW - 4, 1, dark), (MX + 2, inner, MW - 4, 1, light), (MX + 1, inner, 1, 1, dark), (MX + MW - 2, inner, 1, 1, dark)]
     opening += [(MX + MF - 1, yy, MW - 2 * MF + 2, 1, dark) for yy in (MY + MF - 1, end - MF)]
-    opening.append((MX + MF + 6, menu_rows()[5] + MROW + 1, MW - 2 * MF - 12, 1, c565("#b9d3e0")))
+    opening.append((MX + MF + 6, menu_rows()[-2] + MROW + 1, MW - 2 * MF - 12, 1, c565("#b9d3e0")))
     bx, by, bw, bh = button = (8, 209, 76, 24)  # contorno encendido en el boton Menu
     white = c565("#fff")
     opening += [(bx + 6, by, bw - 12, 1, white), (bx + 6, by + bh - 1, bw - 12, 1, white), (bx, by + 6, 1, bh - 12, white), (bx + bw - 1, by + 6, 1, bh - 12, white)]
@@ -190,21 +201,44 @@ def menu_steps():
 
 
 def menu_tiles():
-    """Los siete iconos sobre fila normal y sobre fila elegida, ya en colores de pantalla."""
-    s, n = "", 7
+    """Los iconos sobre fila normal y sobre fila elegida, ya en colores de pantalla."""
+    s, n = "", NROW
     for k, color in enumerate((BODY, LIT)):
         s += '<rect y="%d" width="320" height="%d" fill="%s"/>' % (k * TILE, TILE, color)
         for i in range(n):
-            x, y = i * TILE + 10, k * TILE + 10
-            if i < 6:
-                s += im.orb(escena.ICONS[i][0], x, y, 1.06)
+            x, y = i * TILE + 9, k * TILE + 9
+            if i < n - 1:
+                s += im.orb(escena.APPS[i][0], x, y, .97)
             else:
-                s += '<circle cx="%d" cy="%d" r="9.1" fill="#b3240f"/><circle cx="%d" cy="%s" r="7" fill="#ee7a4e" fill-opacity=".55"/>' % (x, y, x, y + 2)
-                s += '<ellipse cx="%d" cy="%s" rx="6.3" ry="3.8" fill="url(#gloss)"/>' % (x, y - 4.5)
+                s += '<circle cx="%d" cy="%d" r="8.4" fill="#b3240f"/><circle cx="%d" cy="%s" r="6.4" fill="#ee7a4e" fill-opacity=".55"/>' % (x, y, x, y + 2)
+                s += '<ellipse cx="%d" cy="%s" rx="5.8" ry="3.5" fill="url(#gloss)"/>' % (x, y - 4.2)
                 s += '<path d="M%s %sa4.6 4.6 0 1 0 5.6 0M%s %sv5" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/>' % (x - 2.8, y - 2.9, x, y - 5.2)
     px = escena.draw(s)
     return b"".join(to565(px[k * TILE + y][i * TILE + x], x, y).to_bytes(2, "big")
                     for k in range(2) for i in range(n) for y in range(TILE) for x in range(TILE))
+
+
+def glow(x, y, w, h, radius=7):
+    """Marco encendido de un widget elegido: una linea azul y dos blancas, con las esquinas redondas. En rectangulos."""
+    def depth(i, j):  # a cuantos puntos de la orilla esta, 0 o menos si queda afuera
+        a, b = min(i, w - 1 - i) + .5, min(j, h - 1 - j) + .5
+        return radius - math.hypot(radius - a, radius - b) if a < radius and b < radius else min(a, b)
+    hue = lambda i, j: (lambda d: None if d <= 0 or d > 3 else c565(BLUE) if d <= 1 else c565("#fff"))(depth(i, j))
+    out = []
+    for i0, i1 in ((0, radius), (w - radius, w)):  # esquinas, punto por punto y en tramos
+        for j in [*range(radius), *range(h - radius, h)]:
+            i = i0
+            while i < i1:
+                k, c = i, hue(i, j)
+                while k < i1 and hue(k, j) == c:
+                    k += 1
+                if c is not None:
+                    out.append((x + i, y + j, k - i, 1, c))
+                i = k
+    for d, t, c in ((0, 1, c565(BLUE)), (1, 2, c565("#fff"))):
+        out += [(x + radius, y + d, w - 2 * radius, t, c), (x + radius, y + h - d - t, w - 2 * radius, t, c),
+                (x + d, y + radius, t, h - 2 * radius, c), (x + w - d - t, y + radius, t, h - 2 * radius, c)]
+    return out
 
 
 def bubble(size):
@@ -272,14 +306,15 @@ def main():
     art = {
         "letras": letras.LETTERS, "signos": letras.CHARS, "fuentes": fonts,
         "pasos": b64(window_steps()), "menu": b64(menu_tiles()), "temas": themes, "tablas": [one, two],
-        "opciones": [n for _, n, _, _ in escena.ICONS] + [EXIT], "sitios": SPOTS, "tiras": escena.STRIPS, "lugarMenu": [MX, MY, MW, MH],
+        "opciones": [n for _, n in escena.APPS] + [EXIT], "sitios": SPOTS, "nTitulos": len(escena.APPS), "tiras": escena.STRIPS, "lugarMenu": [MX, MY, MW, MH],
         "simbolos": {
             "NFILAS": ROWS, "NPAGS": -(-H // ROWS), "PW": PW, "PH": PH, "TX": escena.TX, "TY": escena.TY, "TW": escena.TW, "TH": escena.TH,
             "FH": letras.FH, "GTAM": tam, "CUADRO": len(letras.LETTERS), "CERO": letras.CHARS.index("0"),
-            "MIX": MX + MF + 2, "MIW": MW - 2 * MF - 4, "MTX": MX + MF + 32, "MROW": MROW, "TILE": TILE,
+            "MIX": MX + MF + 2, "MIW": MW - 2 * MF - 4, "MTX": MX + MF + 32, "MROW": MROW, "TILE": TILE, "NFILAM": NROW, "PANILLO": PANILLO,
             "C_BODY": c565(BODY), "C_GRIS": c565(GRAY), "C_LIT": c565(LIT), "C_LITB": c565("#6db4dc"), "C_SEG": c565("#d9341c"),
-            "C_TABN": c565(TAB), "C_TABS": c565(BLUE), "C_AHORA": c565(NOW), "C_HOY": c565("#f08a24"), "C_MANO": c565("#07477a")},
-        "capas": {"fondo": b64(layers8(plain)), "elegidos": b64(layers8(patches)), "marco": b64(layers8(frame)), "titulos": b64(layers8(titles[:120])),
+            "C_TABN": c565(TAB), "C_TABS": c565(BLUE), "C_AHORA": c565(NOW), "C_HOY": c565("#f08a24"), "C_MANO": c565("#07477a"),
+            "C_VERDE": c565("#a9f045"), "C_AMAR": c565("#ffd23f"), "C_ROJO": c565("#ff7a5c"), "C_HUECO": c565("#075084"), "C_LINEA": c565("#cfe0ea"), "C_CIELO": c565("#6fbfe6"), "C_AZUL": c565(BLUE)},
+        "capas": {"fondo": b64(layers8(plain)), "elegidos": b64(layers8(patches)), "marco": b64(layers8(frame)), "titulos": b64(layers8(titles[:20 * len(escena.APPS)])),
                   "mascara": b64(round(c[0]) for r in mask for c, _ in r)}}
     assert max(len(base64.b64decode(p)) for p in [f["pagina"] for f in fonts] + [art["pasos"], art["menu"]]) <= 16384
     with open(OUT, "w", encoding="utf-8") as f:

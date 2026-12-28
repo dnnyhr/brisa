@@ -16,15 +16,16 @@
    "hecha": false
   }
  ],
- "examenes": [
+ "pendientes": [
   {
-   "materia": "Astronomía",
+   "tipo": "Expo",
+   "detalle": "Astronomía",
    "fecha": "2099-12-31"
   }
  ],
- "formulas": {
-  "Astronomía": [
-   "T² = a³"
-  ]
- }
+ "notas": [
+  {
+   "texto": "Astronomía\nT² = a³"
+  }
+ ]
 }

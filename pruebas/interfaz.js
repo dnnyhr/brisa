@@ -41,11 +41,25 @@ await caso("marcar una tarea desde la calculadora de la vista previa", async () 
   ver((await guardado()).tareas[0].hecha === false, "empieza pendiente"); if (document.hidden) { informe.push("      (ventana oculta: sin animación, se omite)"); return; }
   $(".teclas .en").click(); await hasta(() => $(".lista .hecha"), "que se marque en el editor"); ver((await guardado()).tareas[0].hecha, "guardada");
 });
-await caso("exámenes", async () => { await seccion("Exámenes"); escribe($(".nuevo"), "Cálculo"); escribe($(".agregar [type=date]"), manana); boton("Agregar").click(); ver($(".lista .plazo").textContent === "en 3 días", "cuenta los días"); });
-await caso("fórmulas: materia, signos y Enter", async () => {
-  await seccion("Fórmulas"); pulsa("Agregar materia"); escribe($(".grupo"), "Física"); let l = $("[data-campo='formulas|0|linea|0']"); escribe(l, "v"); l.setSelectionRange(1, 1); $("[aria-label='Signo ²']").click(); ver(l.value === "v²", "pone el signo");
-  l.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true})); l = $("[data-campo='formulas|0|linea|1']"); ver(l === document.activeElement, "nueva línea lista para escribir"); escribe(l, "T = 2π√(L/g)");
-  escribe(l, "x".repeat(50)); await hasta(() => l.ariaInvalid === "true", "avisa si no cabe"); escribe(l, "T = 2π√(L/g)"); ver((await guardado()).formulas[0].lineas.join("|") === "v²|T = 2π√(L/g)", "guardado");
+await caso("pendientes: tipo de la lista o propio, y cuenta los días", async () => {
+  await seccion("Pendientes"); boton("Expo", $(".tipos")).click(); ver($(".agregar .tipo").value === "Expo", "pone el tipo"); escribe($(".nuevo"), "Cálculo"); escribe($(".agregar [type=date]"), manana); boton("Agregar").click(); ver($(".lista .plazo").textContent === "en 3 días", "cuenta los días");
+  escribe($(".agregar .tipo"), "Taller"); escribe($(".agregar [type=date]"), manana); boton("Agregar").click(); const p = (await guardado()).pendientes; ver(p.length === 2 && p[0].tipo === "Expo" && p[0].detalle === "Cálculo" && p[1].tipo === "Taller" && p[1].detalle === "", "guardados"); ver(boton("Taller", $(".tipos")), "recuerda el tipo nuevo");
+  escribe($("[data-campo='pendientes|1|tipo']"), ""); await hasta(() => $("[data-campo='pendientes|1|tipo']").ariaInvalid === "true" || document.activeElement === $("[data-campo='pendientes|1|tipo']"), "avisa sin tipo"); escribe($("[data-campo='pendientes|1|tipo']"), "Taller");
+});
+await caso("notas: escribir, signos, quitar y deshacer", async () => {
+  await seccion("Notas"); pulsa("Escribir una nota"); let l = $("[data-campo='notas|0|texto']"); ver(l === document.activeElement, "lista para escribir"); escribe(l, "Física\nv"); l.setSelectionRange(8, 8); $("[aria-label='Signo ²']").click(); ver(l.value === "Física\nv²", "pone el signo");
+  escribe(l, "x".repeat(1000)); await hasta(() => l.ariaInvalid === "true", "avisa si no cabe"); escribe(l, "Física\nT = 2π√(L/g)"); ver((await guardado()).notas[0].texto === "Física\nT = 2π√(L/g)", "guardada");
+  $(".nota .x").click(); ver(!$(".nota"), "la quita"); pulsa("Deshacer"); ver($(".nota textarea").value.startsWith("Física"), "deshace"); await espera(700);
+});
+await caso("escribir una nota en la vista previa, con el teclado", async () => {
+  if (document.hidden) { informe.push("      (ventana oculta: sin animación, se omite)"); return; }
+  const p = $("#pantalla"), tecla = async (k, ms = 130) => { p.dispatchEvent(new KeyboardEvent("keydown", {key: k, bubbles: true, cancelable: true})); await espera(60); p.dispatchEvent(new KeyboardEvent("keyup", {key: k, bubbles: true})); await espera(ms); };
+  await seccion("General"); await espera(500); $(".teclas .f5").click(); await espera(1500); await tecla("Enter", 900); const t = "Hola ñandú, 3+2=5 m"; for (const l of t) await tecla(l); await espera(2500);  // sin CLEAR: al cambiar de sección se guarda sola
+  await seccion("Notas"); await hasta(() => document.querySelectorAll(".papel").length === 2, "que aparezca en el editor").catch(async () => { throw Error("notas: " + JSON.stringify((await guardado()).notas)); }); ver($$(".papel")[1].value === t, "igual: " + $$(".papel")[1].value);
+  $$(".nota .x")[1].click(); await espera(600);
+});
+await caso("apagar y encender la vista previa", async () => {
+  if (document.hidden) return; const hay = () => new Set($("#pantalla").getContext("2d").getImageData(0, 0, 320, 240).data).size; await seccion("General"); await espera(600); $(".teclas .on").click(); await hasta(() => /Presiona ON/.test($("#estado").textContent), "se apaga"); ver(hay() < 8, "pantalla negra"); $(".teclas .on").click(); await espera(1200); ver(!$("#estado").textContent && hay() > 60, "enciende");
 });
 await caso("fondos: foto propia, nombre y quitar", async () => {
   await seccion("Fondos"); const c = Object.assign(document.createElement("canvas"), {width: 1600, height: 900}), x = c.getContext("2d"), g = x.createLinearGradient(0, 0, 1600, 900); g.addColorStop(0, "#f80"); g.addColorStop(1, "#08f"); x.fillStyle = g; x.fillRect(0, 0, 1600, 900);
@@ -57,18 +71,27 @@ await caso("fondos: foto propia, nombre y quitar", async () => {
 });
 await caso("respaldo: importa uno bueno y rechaza uno malo", async () => {
   await seccion("General"); const campo = () => $(".botones input"), antes = await guardado(); suelta(campo(), new File(["{}"], "x.json")); await hasta(() => $(".aviso.malo") && !$(".aviso").hidden, "rechaza"); ver(JSON.stringify((await guardado()).horario) === JSON.stringify(antes.horario), "no toca nada");
-  suelta(campo(), new File([JSON.stringify({nombre: "Eva", horario: [{dia: "Miércoles", inicio: "08:00", fin: "09:00", materia: "Arte", salon: ""}], tareas: [], examenes: [], formulas: {Arte: ["a = b"]}})], "viejo.json")); await hasta(() => $("[data-campo='general|0|nombre']").value === "Eva", "importa"); const d = await guardado(); ver(d.horario[0].dia === "miercoles" && d.formulas[0].materia === "Arte", "formato anterior");
+  suelta(campo(), new File([JSON.stringify({nombre: "Eva", horario: [{dia: "Miércoles", inicio: "08:00", fin: "09:00", materia: "Arte", salon: ""}], tareas: [], examenes: [], formulas: {Arte: ["a = b"]}})], "viejo.json")); await hasta(() => $("[data-campo='general|0|nombre']").value === "Eva", "importa"); const d = await guardado(); ver(d.horario[0].dia === "miercoles" && d.notas[0].texto === "Arte\na = b", "formato anterior");
 });
 await caso("enviar a la calculadora (una de mentira) y traer lo marcado", async () => {
-  const b = $("#enviar"), dice = () => $(".aviso").hidden ? "" : $(".aviso span").textContent, listo = () => hasta(() => !b.disabled, "que termine", 20000);
+  const b = $("#enviar"), dice = () => $(".aviso").hidden ? "" : $(".aviso span").textContent, listo = () => hasta(() => !b.disabled, "que termine: " + $("#envio").textContent + " / " + dice(), 40000);
   ver(b.textContent === "Enviar a la calculadora", "el botón"); await seccion("Tareas"); escribe($(".nuevo"), "Ensayo"); escribe($(".agregar [type=date]"), manana); boton("Agregar").click(); await espera(700);
   const c = calculadoraFalsa({variables: [{nombre: "Brisa   ", tipo: 0x24, bytes: 540672, archivada: true}]}); brisa.transporte = c.abrir;
-  b.click(); ver(b.disabled && $("#envio").textContent, "muestra el avance"); await listo(); ver(/^Listo/.test(dice()), "avisa que terminó: " + dice()); ver($("#envio").textContent === "Todo enviado", "estado"); ver(c.variables.some(v => v.nombre === "BrisaDat") && c.reloj, "llegó");
-  const e = (await guardado()).enviado, r = new Uint8Array(29); r.set([0x32, 0x42, e.id & 255, e.id >> 8]); r[9] = 1; c.variables.push({nombre: "BrisaCfg", tipo: 0x15, datos: r});
+  b.click(); ver(b.disabled && $("#envio").textContent, "muestra el avance"); await listo(); ver(/^Tus datos ya están/.test(dice()) && /qué versión/.test(dice()), "avisa que terminó: " + dice()); ver($("#envio").textContent === "Todo enviado", "estado"); ver(c.variables.some(v => v.nombre === "BrisaDat") && c.reloj, "llegó");
+  const e = (await guardado()).enviado, r = new Uint8Array(30); r.set([0x33, 0x42, e.id & 255, e.id >> 8]); r[10] = 1; c.variables.push({nombre: "BrisaAju", tipo: 0x15, datos: r});
   escribe($("[data-campo='tareas|0|fecha']"), manana); await seccion("General"); escribe($("[data-campo='general|0|nombre']"), "Ana"); await hasta(() => $("#envio").textContent === "Hay cambios sin enviar", "nota los cambios");
   b.click(); await listo(); ver(/Traje 1 tarea/.test(dice()), "trae la marca: " + dice()); ver((await guardado()).tareas[0].hecha, "queda hecha aquí"); await hasta(() => $("#envio").textContent === "Todo enviado", "al día");
+  // Notas: llegan las de aquí, vienen las de allá, y lo que se borra en un lado se borra en el otro
+  const N = () => c.variables.filter(v => /^BrisaN[A-T]$/.test(v.nombre)), codigo = t => [0x42, 0x4E, 1, ...[...t].map(l => N0.indexOf(l)), 255], N0 = (await (await fetch("nucleo/arte.json")).json()).letras; ver(N().length === 1 && N()[0].archivada, "la nota llegó");
+  c.variables.push({nombre: "BrisaNC", tipo: 0x15, datos: Uint8Array.from(codigo("de clase")), archivada: true}); await seccion("Notas"); b.click(); await listo(); ver(/Traje 1 nota que escribiste allá/.test(dice()) && $$(".papel").at(-1).value === "de clase", "trae la nota: " + dice());
+  $$(".nota .x").at(-1).click(); await hasta(() => $("#envio").textContent === "Hay cambios sin enviar", "nota el borrado"); b.click(); await listo(); ver(N().length === 1 && $("#envio").textContent === "Todo enviado", "la borró allá: " + dice());
+  await seccion("Fondos"); const l = Object.assign(document.createElement("canvas"), {width: 400, height: 300}); l.getContext("2d").fillRect(0, 0, 200, 300); suelta($(".subir input"), new File([await new Promise(r => l.toBlob(r, "image/png"))], "Gato.png", {type: "image/png"})); await hasta(() => $(".fondo.usado input")?.value === "Gato", "la foto en uso"); await espera(700);
+  b.click(); await listo(); ver(/^Tus datos y tu foto ya están/.test(dice()) && $("#envio").textContent === "Todo enviado" && c.variables.filter(v => /^BrisaF[A-S]$/.test(v.nombre) && v.archivada).length === 19, "la foto llega: " + dice());
+  await seccion("Tareas"); escribe($("[data-campo='tareas|0|texto']"), "Ensayo 😀"); await espera(700); b.click(); await listo(); ver(/en rojo no se envió/.test(dice()) && $("#envio").textContent === "Enviado, menos lo marcado en rojo", "dice lo que faltó: " + dice() + " / " + $("#envio").textContent); escribe($("[data-campo='tareas|0|texto']"), "Ensayo"); await espera(700);
+  await seccion("Fondos"); $$(".mini")[1].click(); await espera(700); ver($("#envio").textContent === "Hay cambios sin enviar", "nota el fondo"); $$(".mini")[2].click(); await espera(700);
+  c.variables.find(v => v.nombre === "BrisaAju").nombre = "BrisaCfg"; b.click(); await listo(); ver(!/ya están/.test(dice()) && /anterior/.test(dice()) && /anterior/.test($("#envio").textContent), "dice que Brisa es anterior: " + dice());
   brisa.transporte = calculadoraFalsa().abrir; b.click(); await listo(); ver($(".aviso.malo") && /no tiene Brisa/.test(dice()), "explica si falta Brisa"); delete brisa.transporte;
 });
-await caso("empezar de cero", async () => { pulsa("Empezar de cero"); const d = await guardado(); ver(!d.horario.length && !d.formulas.length, "vacío"); for (const t of ["Horario", "Tareas", "Exámenes", "Fórmulas", "Fondos", "General"]) await seccion(t); await espera(500); ver(!$("#estado").textContent, "la vista previa sigue viva"); });
+await caso("empezar de cero", async () => { await seccion("General"); pulsa("Empezar de cero"); const d = await guardado(); ver(!d.horario.length && !d.notas.length, "vacío"); for (const t of ["Horario", "Tareas", "Pendientes", "Notas", "Fondos", "General"]) await seccion(t); await espera(500); ver(!$("#estado").textContent, "la vista previa sigue viva"); });
 informe.push("calculadora: " + $(".calculadora").innerText.replace(/\s+/g, " "));
 return informe.join("\n");

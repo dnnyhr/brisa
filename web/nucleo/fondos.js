@@ -1,6 +1,6 @@
 // Convierte una foto de 320x240 en un fondo de Brisa: le pone encima iconos, vidrio y barra,
 // prepara el marco de las ventanas y reduce todo a 256 colores.
-const W = 320, H = 240, FILAS = 51, PW = 60, PH = 80, TW = 110, TH = 22, TX = 11, TY = 8;
+const W = 320, H = 240, FILAS = 51, PW = 60, PH = 80;
 const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
 
 export const a565 = (r, g, b, x, y) => {
@@ -58,14 +58,14 @@ function desenfoca(img, radio = 4, veces = 2) {
 
 export function fondoDeFoto(rgb, arte) {
   if (rgb.length !== W * H * 3) throw Error("la foto debe medir 320x240");
-  const {capas, sitios, tiras} = arte, liso = encima(capas.fondo, rgb);
+  const {capas, sitios, tiras, nTitulos, simbolos: {TW, TH, TX, TY}} = arte, liso = encima(capas.fondo, rgb);
   const colores = (img, w, x0, y0) => { const n = img.length / 3, o = new Uint16Array(n); for (let i = 0; i < n; i++) o[i] = a565(img[i * 3], img[i * 3 + 1], img[i * 3 + 2], x0 + i % w, y0 + Math.floor(i / w)); return o; };
   const elegidos = sitios.map(([x, y], k) => colores(encima(capas.elegidos.subarray(k * PW * PH * 4, (k + 1) * PW * PH * 4), recorta(rgb, x, y, PW, PH)), PW, x, y));
   const suave = desenfoca(liso), bajo = new Float32Array(liso.length);
   for (let i = 0; i < W * H; i++) { const t = capas.mascara[i] / 255; for (let k = 0; k < 3; k++) bajo[i * 3 + k] = suave[i * 3 + k] * t + liso[i * 3 + k] * (1 - t); }
   const vidrio = encima(capas.marco, bajo), sitioTitulo = recorta(vidrio, TX, TY, TW, TH);
   const marcos = tiras.map(([x, y, w, h]) => colores(recorta(vidrio, x, y, w, h), w, x, y));
-  const titulos = sitios.map((_, i) => {
+  const titulos = Array.from({length: nTitulos}, (_, i) => {
     const a = i % 2 * 160, b = Math.floor(i / 2) * 40, capa = new Uint8Array(TW * TH * 4);
     for (let y = 0; y < TH; y++) capa.set(capas.titulos.subarray(((b + y) * W + a) * 4, ((b + y) * W + a + TW) * 4), y * TW * 4);
     return colores(encima(capa, sitioTitulo), TW, TX, TY);

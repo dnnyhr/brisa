@@ -40,7 +40,7 @@ function dialogo({doc, arte, cambiar, clase, i}) {
   }}, mayus(DIAS_LARGOS[k].slice(0, 3))));
   const listo = e => {
     e.preventDefault();
-    const nuevas = [...dias].map(dia => ({...c, dia})), {errores} = revisar({nombre: "", horario: [nuevas[0]], tareas: [], examenes: [], formulas: []}, arte);
+    const nuevas = [...dias].map(dia => ({...c, dia})), {errores} = revisar({nombre: "", horario: [nuevas[0]], tareas: [], pendientes: [], notas: []}, arte);
     d.querySelectorAll("[aria-invalid]").forEach(x => x.removeAttribute("aria-invalid"));
     if (errores.length) { mal.textContent = errores[0].texto; const x = d.querySelector(`[name=${errores[0].campo}]`); if (x) { x.ariaInvalid = "true"; x.focus(); } return; }
     const lleno = nuevas.find(n => doc.horario.filter((o, k) => k !== i && o.dia === n.dia).length >= TOPES.clasesPorDia);
