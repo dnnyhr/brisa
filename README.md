@@ -5,7 +5,7 @@
 <p align="center"><img src="docs/editor.png" alt="El editor de Brisa con una semana de clases y, a la derecha, la calculadora mostrando el mismo horario"></p>
 
 > [!IMPORTANT]
-> **Brisa ya corre en una TI-84 Plus C Silver Edition real.** Se instaló como aplicación, con herramientas aparte: el editor todavía no la instala, y este repositorio no trae el archivo para hacerlo. El botón «Enviar a la calculadora» lleva tus datos a una que ya tenga Brisa 1.4.
+> **Brisa ya corre en una TI-84 Plus C Silver Edition real.** El editor todavía no la instala: el archivo para la calculadora está en [Releases](https://github.com/dnnyhr/brisa/releases/latest), y abajo se explica [cómo ponerlo](#instalar-en-la-calculadora). Después, el botón «Enviar a la calculadora» le lleva tus datos.
 >
 > La 1.4.2 ya se probó ahí: las ventanas abren y cierran limpias con las teclas de la barra, cada toque escribe una sola letra, las notas se guardan y al encenderla vuelve directo a Brisa. Lo que todavía falta comprobar está en [docs/calculadora.md](docs/calculadora.md).
 
@@ -57,6 +57,19 @@ Deja `Brisa.app` y el instalador en `salida/`.
 
 Tus datos quedan en `~/Library/Application Support/Brisa`. Para desinstalar, borra la app y esa carpeta.
 
+## Instalar en la calculadora
+
+Es solo para la **TI-84 Plus C Silver Edition**. Se ha usado en una, con el sistema 4.2. Ocupa unos 393 KB del archivo.
+
+1. Haz un respaldo de lo que no quieras perder.
+2. Descarga `Brisa-1.4.2.8xk` de [Releases](https://github.com/dnnyhr/brisa/releases/latest).
+3. Envíalo por USB con [TI Connect CE](https://education.ti.com/en/customer-support/knowledge-base/ti-83-84-plus-family/product-usage/37036), el programa de Texas Instruments, que es compatible con este modelo. Este paso no se ha probado: la calculadora de las pruebas recibió Brisa con una herramienta propia.
+4. Abre Brisa con la tecla APPS. Sal una vez con CLEAR, para que el editor reconozca la versión, y usa «Enviar a la calculadora».
+
+Trae un horario de ejemplo, que desaparece cuando envías el tuyo. Para quitar Brisa, bórrala en la calculadora desde la administración de memoria (2ND y MEM), en Apps.
+
+La firma del archivo usa una llave de Texas Instruments que la comunidad de calculadoras publicó hace años. Ni la llave ni la herramienta que firma están en este repositorio. TI no hizo ni aprobó Brisa.
+
 ## Usarlo en el navegador
 
 El mismo editor funciona como página, sin instalar nada:
@@ -103,4 +116,4 @@ Arma la app de Mac, la usa sola con datos temporales y revisa que guarde, que se
 
 El código y los dibujos tienen licencia [MIT](LICENSE). La foto de la colina (`web/marca/colina.jpg`) es de un familiar del autor y se usa con su permiso: no entra en la licencia MIT.
 
-Proyecto independiente, sin relación con Texas Instruments ni con Microsoft. TI-84 Plus es marca de Texas Instruments. No incluye ningún programa ni archivo de la calculadora.
+Proyecto independiente, sin relación con Texas Instruments ni con Microsoft. TI-84 Plus es marca de Texas Instruments. No incluye ningún programa de Texas Instruments.
