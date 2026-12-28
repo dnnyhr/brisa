@@ -1,17 +1,18 @@
 // Emulador minimo de la TI-84 Plus C SE: Z80, pantalla ILI9335, teclado y paginas de memoria.
-// No incluye el sistema de la calculadora: una llamada al sistema (rst 28h) detiene el programa.
+// No incluye el sistema de la calculadora: imita las cuatro llamadas que usa Brisa y cualquier otra detiene el programa.
 export class Calc {
   constructor(pages, codePage, clock = () => 0) {
     this.clock = clock;  // segundos desde el 1 de enero de 1997, como el reloj de la calculadora
     this.flash = {}; for (const [n, b] of Object.entries(pages)) { const p = new Uint8Array(16384); p.set(b); this.flash[n] = p; }
     this.ram = Array.from({length: 8}, () => new Uint8Array(16384));
-    this.p6 = codePage; this.p7 = 0x81; this.t = 0; this.keys = new Set(); this.group = 255; this.done = null;
+    this.p6 = codePage & 127; this.p7 = 0x81; this.pe = codePage >> 7; this.pf = 0; this.p20 = 0; this.variables = {}; this.t = 0; this.keys = new Set(); this.group = 255; this.done = null;
     this.a = this.f = this.b = this.c = this.d = this.e = this.h = this.l = 0; this.pc = 0x4000; this.sp = 0xFFF0;
     this.lcd = new Uint16Array(320 * 240); this.reg = {3: 0x1038, 0x50: 0, 0x51: 239, 0x52: 0, 0x53: 319}; this.idx = 0; this.hi = null; this.hiC = null;
     this.row = this.col = 0; this.pixels = 0; this.map();
+    this.ram[1].set([0x20, 0xAD, 0, 0, 0x84, 0xFB], 0x1E05);  // RAM libre de AD20h a FB84h, como en una calculadora casi vacía
   }
-  page(n) { if (n & 0x80) return this.ram[n & 7]; if (!this.flash[n]) throw Error("pagina vacia " + n.toString(16)); return this.flash[n]; }
-  map() { this.m1 = this.page(this.p6); this.m2 = this.page(this.p7); }
+  page(n) { return this.flash[n] ?? null; }  // leer una página vacía es un error, pasar por ella al cambiar de puerto no
+  map() { const de = (p, alto) => p & 128 ? this.ram[p & 7] : this.page((alto & 1) << 7 | p); this.m1 = de(this.p6, this.pe); this.m2 = de(this.p7, this.pf); }
   rd(a) { a &= 65535; if (a < 0x4000) throw Error("lee el sistema en " + a.toString(16)); return a < 0x8000 ? this.m1[a & 16383] : a < 0xC000 ? this.m2[a & 16383] : this.ram[0][a & 16383]; }
   wr(a, v) {
     a &= 65535;
@@ -24,10 +25,12 @@ export class Calc {
     else if (p === 0x11) { if (this.hi === null) this.hi = v; else { this.lcdWrite(this.idx & 255, this.hi << 8 | v); this.hi = null; } }
     else if (p === 1) this.group = v === 255 ? 255 : this.group & v;
     else if (p === 6) { this.p6 = v; this.map(); } else if (p === 7) { this.p7 = v; this.map(); }
-    else if (p !== 0x20) throw Error("puerto " + p.toString(16));
+    else if (p === 0x0F) { this.pf = v; this.map(); } else if (p === 0x20) this.p20 = v;
+    else throw Error("puerto " + p.toString(16));
   }
   in(p) {
     if (p >= 0x45 && p <= 0x48) return this.clock() >>> 8 * (p - 0x45) & 255;
+    if (p === 6) return this.p6; if (p === 0x0E) return this.pe; if (p === 0x20) return this.p20;
     if (p !== 1) throw Error("lee el puerto " + p.toString(16));
     let v = 255;
     for (const k of this.keys) if (!(this.group >> (k >> 4) & 1)) v &= ~(1 << (k & 15));
@@ -40,6 +43,21 @@ export class Calc {
     if (this.row > 239 || this.col > 319) throw Error("pixel fuera de la pantalla");
     this.lcd[this.row * 320 + this.col] = v; this.pixels++;
     if (this.col++ >= R[0x53]) { this.col = R[0x52]; if (this.row++ >= R[0x51]) this.row = R[0x50]; }
+  }
+  // Una variable de la calculadora, en la RAM: dos bytes de tamaño y sus datos
+  ponVariable(nombre, datos) { const a = nombre === "BrisaCfg" ? 0xB000 : 0xB000 - datos.length - 2; this.variables[nombre] = a; this.ram[1].set([datos.length & 255, datos.length >> 8, ...datos], a - 0x8000); return a; }
+  // Archivada: en la Flash, tras un encabezado con su nombre; puede seguir en la página siguiente
+  archivaVariable(nombre, datos, pagina, dir) {
+    const n = [...nombre].map(c => c.charCodeAt(0)), b = [0xFC, 0, 0, 0x15, 0, 0, dir & 255, dir >> 8, pagina, n.length, ...n, datos.length & 255, datos.length >> 8, ...datos]; let i = dir & 16383;
+    for (const v of b) { (this.flash[pagina] ??= new Uint8Array(16384).fill(255))[i] = v; if (++i === 16384) { i = 0; pagina++; } }
+    this.variables[nombre] = {pagina: b[8], dir};
+  }
+  variable(nombre) { const a = this.variables[nombre]; if (!a) return null; const m = this.ram[1], i = a - 0x8000, n = m[i] | m[i + 1] << 8; return m.slice(i + 2, i + 2 + n); }
+  sistema(n) {
+    const nombre = () => String.fromCharCode(...this.ram[1].subarray(0x4AF, 0x4B7)).split("\0")[0];
+    if (n === 0x42E8) { const a = this.variables[nombre()]; this.f = a ? 0 : 1; this.b = a?.pagina ?? 0; if (a) this.srr(1, a.dir ?? a); }  // _ChkFindSym
+    else if (n === 0x4E4F) this.srr(1, this.ponVariable(nombre(), new Uint8Array(this.rr(2))));  // _CreateAppVar
+    else if (n !== 0x54F4) this.done = n;  // _DrawStatusBar no dibuja nada aquí
   }
   g(i) { return i === 6 ? this.rd(this.h << 8 | this.l) : this["bcdehl a"[i]]; }
   s(i, v) { if (i === 6) this.wr(this.h << 8 | this.l, v); else this["bcdehl a"[i]] = v; }
@@ -95,8 +113,10 @@ export class Calc {
       case 0xDB: this.a = this.in(this.n()); this.t += 11; return;
       case 0xE9: this.pc = this.h << 8 | this.l; this.t += 4; return;
       case 0xEB: [this.d, this.e, this.h, this.l] = [this.h, this.l, this.d, this.e]; this.t += 4; return;
+      case 0x37: this.f |= 1; this.t += 4; return;
+      case 0x3F: this.f ^= 1; this.t += 4; return;
       case 0xF3: case 0xFB: this.t += 4; return;
-      case 0xEF: this.done = this.nn(); return;
+      case 0xEF: this.sistema(this.nn()); return;
       case 0xF5: this.push(this.a << 8 | this.f); this.t += 11; return;
       case 0xF1: { const v = this.pop(); this.a = v >> 8; this.f = v & 255; this.t += 10; return; }
       case 0xCB: {

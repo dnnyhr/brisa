@@ -5,7 +5,7 @@
 <p align="center"><img src="docs/editor.png" alt="El editor de Brisa con una semana de clases y, a la derecha, la calculadora mostrando el mismo horario"></p>
 
 > [!IMPORTANT]
-> **Brisa todavía no se instala en la calculadora.** El programa es Z80 de verdad, pero hoy solo corre en el emulador que trae el editor. Nadie lo ha probado en una calculadora real. El editor la reconoce por USB, sin escribirle nada. En [docs/calculadora.md](docs/calculadora.md) está lo que falta.
+> **El editor todavía no instala Brisa en la calculadora, y este repositorio no trae el archivo para instalarla.** Brisa ya corre en una TI-84 Plus C Silver Edition real, armada como aplicación y enviada con herramientas aparte. El botón «Enviar a la calculadora» lleva tus datos a una que ya la tenga, desde la versión 1.2. Se probó con una calculadora simulada, aún no con una real. Los detalles están en [docs/calculadora.md](docs/calculadora.md).
 
 ## Qué hace
 
@@ -27,14 +27,14 @@ También tiene la app Hoy, que resume tu día, y Ajustes, para el fondo, las bur
 - La calculadora de la derecha corre el programa real: lo que cambias se ve ahí al momento, y puedes usarla con sus teclas.
 - Todo se guarda solo. Lo que quitas se puede deshacer.
 - Si algo no cabe o le falta un dato, lo marca y te dice por qué.
-- Reconoce la calculadora cuando la conectas por USB y la enciendes.
+- Reconoce la calculadora cuando la conectas por USB y la enciendes. **Enviar a la calculadora** le lleva tus datos, trae las tareas que marcaste allá y pone el reloj en hora.
 - No usa internet ni pide cuentas. Tus datos y tus fotos se quedan en tu equipo.
 
 ## Instalar en Mac
 
 Funciona en macOS 11 o posterior, con Intel o Apple Silicon.
 
-1. Descarga `Brisa-1.0.0.dmg` de [Releases](https://github.com/dnnyhr/brisa/releases).
+1. Descarga `Brisa-1.2.0.dmg` de [Releases](https://github.com/dnnyhr/brisa/releases).
 2. Ábrelo y arrastra Brisa a Aplicaciones.
 3. La primera vez, macOS avisará que no puede verificar al desarrollador, porque la app no está firmada con una cuenta de pago de Apple. Ve a **Ajustes del Sistema → Privacidad y seguridad**, baja hasta el aviso sobre Brisa y elige **Abrir de todos modos**.
 
@@ -56,7 +56,7 @@ El mismo editor funciona como página, sin instalar nada:
 python3 -m http.server 8080 --bind 127.0.0.1 --directory web
 ```
 
-Ábrelo en `http://127.0.0.1:8080`. Ahí se guarda en el navegador, así que conviene exportar un respaldo de vez en cuando. Para buscar la calculadora necesita Chrome o Edge, y esa búsqueda no se ha probado con una calculadora real. En la app de Mac sí.
+Ábrelo en `http://127.0.0.1:8080`. Ahí se guarda en el navegador, así que conviene exportar un respaldo de vez en cuando. Para buscar la calculadora necesita Chrome o Edge, y no se ha probado con una calculadora real. En la app de Mac sí se probó que la reconoce.
 
 ## Cómo está hecho
 
@@ -77,7 +77,7 @@ Los detalles están en [docs/como-funciona.md](docs/como-funciona.md) y la ident
 npm test
 ```
 
-Usa Brisa tecla por tecla en el emulador y compara cada texto con lo que debería decir en 76 fechas distintas. También revisa que las animaciones no dejen rastro, y las reglas del editor. Tarda unos dos minutos.
+Usa Brisa tecla por tecla en el emulador y compara cada texto con lo que debería decir en 76 fechas distintas. También revisa que las animaciones no dejen rastro, las reglas del editor y el envío, contra una calculadora simulada. Tarda unos dos minutos.
 
 ```bash
 pruebas/app.sh
@@ -87,10 +87,12 @@ Arma la app de Mac, la usa sola con datos temporales y revisa que guarde, que se
 
 ## Lo que sigue
 
-1. Probar Brisa en una calculadora real, con cuidado y con respaldo.
-2. Instalarla desde el editor.
-3. Abrirla al encender la calculadora, con un interruptor en Ajustes.
-4. Chat.
+1. Probar el envío en una calculadora real.
+2. F1 a F5 en la barra, calendario, y Pendientes en lugar de Exámenes.
+3. Notas que se escriben en la calculadora, con su explorador de archivos.
+4. Abrir Brisa al encender la calculadora, con un interruptor en Ajustes.
+5. Instalarla desde el editor.
+6. Chat.
 
 ## Licencia
 

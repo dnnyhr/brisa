@@ -8,7 +8,8 @@ app=salida/prueba/Brisa.app/Contents/MacOS/Brisa; tmp=$(mktemp -d); trap 'rm -rf
 corre() { BRISA_CARPETA="$tmp/datos" BRISA_GUION="$1" BRISA_FOTO="${2:-}" perl -e 'alarm 120; exec @ARGV' "$app" 2>/dev/null || true; }
 revisa() { if [[ "$2" == *"$3"* ]]; then echo "bien  $1"; else echo "FALLA $1: $2"; mal=1; fi; }
 
-r=$(corre "$PWD/pruebas/interfaz.js"); echo "$r"; { [[ -n "$r" ]] && ! grep -q FALLA <<<"$r"; } || mal=1
+sed "s/^export //" pruebas/calculadora-falsa.js | cat - pruebas/interfaz.js > "$tmp/interfaz.js"
+r=$(corre "$tmp/interfaz.js"); echo "$r"; { [[ -n "$r" ]] && ! grep -q FALLA <<<"$r"; } || mal=1
 
 cat > "$tmp/leer.js" <<'J'
 for (let i = 0; i < 200 && !document.querySelector(".calculadora strong"); i++) await new Promise(r => setTimeout(r, 50));

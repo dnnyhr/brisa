@@ -1,15 +1,68 @@
-; Brisa a pantalla completa, en Z80. Corre desde 4000h; las imagenes se ven por 8000h (puerto 7)
-; con las interrupciones apagadas. construir.py agrega datos, letras, paletas y estas ordenes:
+; Brisa a pantalla completa, en Z80. Es una app: corre desde 4000h y ve sus demas paginas por 8000h (puertos 7 y 0Fh),
+; con las interrupciones apagadas. armar.js agrega datos, letras, paletas y estas ordenes:
 ;   @t ESTILO x y "texto"   escribe        @p ESTILO x y   deja listo estilo y lugar
 ;   @c x y ancho alto color  rectangulo    @s "texto"      ld hl,texto
 
 lcdCmd  equ 10h
 lcdDat  equ 11h
 
+; Encabezado de app. El firmador escribe el tamano
+        db 80h,0Fh,0,0,0,0
+        db 80h,12h,1,0Fh        ; llave de las apps gratuitas de este modelo
+        db 80h,21h,1            ; generacion
+        db 80h,31h,1            ; version
+        db 80h,48h,66,114,105,115,97,32,32,32   ; "Brisa"
+        db 80h,81h,PAGINAS
+        db 80h,90h              ; sin pantalla de bienvenida
+        db 3,22h,9,0            ; fecha
+        db 2,0
+        db 80h,70h              ; aqui empieza el programa
+        align 128
+
+; Lo del sistema en la TI-84 Plus C SE
+OP1     equ 84AEh
+FPS     equ 9E05h               ; entre FPS y OPS la RAM esta libre
+OPS     equ 9E09h
+BUSCAR  equ 42E8h               ; _ChkFindSym
+CREAR   equ 4E4Fh               ; _CreateAppVar
+SINRAM  equ 44B0h               ; _ErrMemory
+ESTADO  equ 54F4h               ; _DrawStatusBar
+INICIO  equ 4027h               ; _JForceCmdNoChar
+REPOSO  equ 5                   ; minutos sin teclas para salir; despues el sistema se apaga solo
+
 inicio:
+        ld a,(FPS+1)            ; sin sitio en la RAM no se toca nada
+        cp RAMI/256
+        jr nc,lleno
+        ld a,(OPS+1)
+        cp RAMF/256+1
+        jr nc,haysitio
+lleno:  rst 28h
+        dw SINRAM
+haysitio:
+        call cargar
+        call buscaDatos
         di
+        in a,(0Eh)              ; pagina de Flash donde quedo la primera de Brisa
+        and 1
+        rrca
+        ld b,a
+        in a,(6)
+        and 127
+        or b
+        ld (base),a
+        in a,(20h)
+        ld (vel),a
         ld a,1
         out (20h),a             ; 15 MHz
+        call datos              ; clases, tareas y formulas a la RAM
+        jr nc,hayDatos
+        call repon              ; no caben
+        ei
+        jr lleno
+hayDatos:
+        xor a
+        ld (quieto),a
         ld a,3
         ld hl,1038h             ; avanza en x y luego en y
         call lcdReg
@@ -20,8 +73,9 @@ inicio:
         ld (miant),a
         ld a,1
         ld (ritmo),a
-        xor a
+        call leer               ; el ENTER con que se abrio no cuenta hasta que se suelte
         ld (tec),a
+        xor a
         ld (cuadro),a
         ld (borra),a
         ld hl,CARRILES+1        ; alturas iniciales de las burbujas
@@ -40,7 +94,7 @@ in1:    ld a,(hl)
 ; Usa lo guardado de la vez anterior si todavia corresponde a estos datos
 recuerda:
         ld hl,(gmag)
-        ld de,4231h
+        ld de,MARCAG
         or a
         sbc hl,de
         jr z,re1
@@ -51,21 +105,41 @@ recuerda:
         ld a,1
         ld (burb),a
         ld (anim),a
-re1:    ld hl,(gtem)
-        ld de,IDTEM
+re1:    ld hl,(idfon)
+        ld de,IDLISTA           ; cambia si esta Brisa trae otros fondos
+        add hl,de
+        ex de,hl
+        ld hl,(gtem)
         or a
         sbc hl,de
         jr z,re2
         ld (gtem),de
-        ld a,TEMA0              ; el fondo elegido en el editor
+        ld de,IDFONDOS          ; el fondo elegido en el editor; si no esta, el primero
+        ld bc,NTEMAS*256
+re5:    ld a,(de)
+        inc de
+        ld l,a
+        ld a,(de)
+        inc de
+        ld h,a
+        push de
+        ld de,(idfon)
+        or a
+        sbc hl,de
+        pop de
+        jr z,re6
+        inc c
+        djnz re5
+        ld c,0
+re6:    ld a,c
         ld (tema),a
 re2:    ld hl,(gtar)
-        ld de,IDTAR
+        ld de,(idtar)
         or a
         sbc hl,de
         ret z
         ld (gtar),de
-        ld hl,TAREAS
+        ld hl,(ptar)
         ld b,(hl)
         inc b
         ld de,hechas
@@ -273,7 +347,7 @@ op4:    push hl
         ld (rh),a
         call ventana
         ld a,MENUP
-        out (7),a
+        call pagina
         pop hl
         ld c,TILE
 op5:    ld b,TILE*2
@@ -384,7 +458,7 @@ ho0:
         jr c,ho2
         @s "Buenas noches"
 ho2:    call pon
-        ld hl,NOMBRE
+        ld hl,(pnom)
         call pon
         @p NEG 18 36
         call vuelca
@@ -562,7 +636,7 @@ hr6:    pop hl
         jr nz,hr2
 
         ld a,(hd)               ; clases del dia
-        ld hl,DIAS
+        ld hl,(pdia)
         call tabla
         ld a,(hl)
         inc hl
@@ -667,7 +741,8 @@ enfila: ld a,(fy)
 
 ; ---------------------------------------------------------------- Tareas
 tareas: call marco
-        ld a,(TAREAS)
+        ld hl,(ptar)
+        ld a,(hl)
         ld (ln),a
         or a
         jr nz,ta1
@@ -780,15 +855,16 @@ fichaT: ld a,(it)
         add a,e
         ld e,a
         ld d,0
-        ld hl,TAREAS+1
+        ld hl,(ptar)
+        inc hl
         add hl,de
         ret
 
 ; ---------------------------------------------------------------- Formulas
 formulas:
         call marco
-        call paginaF
-        ld a,(8000h)
+        ld hl,(pfor)
+        ld a,(hl)
         ld (ln),a
         or a
         jr nz,fm0
@@ -828,8 +904,8 @@ fm2:    cp 5
         jr z,fm3
         call li2
         jr fm2
-fm3:    call paginaF            ; vuelve a la lista de materias
-        ld a,(8000h)
+fm3:    ld hl,(pfor)            ; vuelve a la lista de materias
+        ld a,(hl)
         ld (ln),a
         ld a,(gh)
         ld (hd),a
@@ -837,24 +913,20 @@ fm3:    call paginaF            ; vuelve a la lista de materias
         ld (tope),a
         call cuerpo
         jr fm1
-paginaF:
-        ld a,FORMP
-        out (7),a
-        ret
 nombreF:                        ; hl = nombre de la materia it
-        ld de,8001h
+        ld de,1
         jr li10
-listaF: ld de,8003h             ; hl = lista de la materia it
-li10:   call paginaF
-        ld a,(it)
+listaF: ld de,3                 ; hl = lista de la materia it
+li10:   ld a,(it)
         add a,a
         add a,a
         ld l,a
         ld h,0
         add hl,de
+        ld de,(pfor)
+        add hl,de
         jp apunta
-trae:   call paginaF            ; copia el texto a buf: su pagina se cambia al dibujar
-        ld de,buf
+trae:   ld de,buf               ; copia el texto a buf
 tr1:    ld a,(hl)
         ld (de),a
         inc hl
@@ -908,7 +980,6 @@ nuevo2: push af
         pop af
         jp num
 filaFor:
-        call paginaF
         ld a,(it)
         add a,a
         ld e,a
@@ -1387,7 +1458,7 @@ pr1:    ld a,(ds)
         cp 7
         jr c,pr2
         sub 7
-pr2:    ld hl,DIAS
+pr2:    ld hl,(pdia)
         push bc
         call tabla
         pop bc
@@ -1481,7 +1552,7 @@ cu1:    ld hl,DIACORTO
 pendientes:
         xor a
         ld (tn),a
-        ld hl,TAREAS
+        ld hl,(ptar)
         ld b,(hl)
         inc hl
         ld de,hechas
@@ -1507,7 +1578,7 @@ pe3:    djnz pe1
 ; Siguiente examen: eh = 1 si hay, ep = ficha, ed = dias que faltan
 examen: xor a
         ld (eh),a
-        ld hl,EXAMENES
+        ld hl,(pexa)
         ld b,(hl)
         inc hl
         inc b
@@ -1815,7 +1886,7 @@ glifo:  ld l,a                  ; hl = dibujo de la letra A, con su pagina puest
         ld h,80h
         add hl,hl
         ld a,(fletra)
-        out (7),a
+        call pagina
         ld a,h
         or 80h
         ld h,a
@@ -1977,7 +2048,7 @@ marco:  ld a,(anim)
         call nz,anima
         ld a,(fpag)             ; vidrio ya mezclado: cuatro tiras y el titulo de la aplicacion sel
         add a,NPAGS+2
-        out (7),a
+        call pagina
         ld de,8000h
         ld hl,TIRAS
         ld b,4
@@ -2015,7 +2086,7 @@ mc1:    push bc
         ld (rh),a
         ld a,(fpag)
         add a,NPAGS+3
-        out (7),a
+        call pagina
         ld a,(sel)
         ld hl,8000h
         ld de,TW*TH
@@ -2053,7 +2124,7 @@ anima:  ld a,(sel)
 animb:  ld l,a                  ; A = paso por 4
         ld h,80h
         ld a,ANIMP
-        out (7),a
+        call pagina
         ld e,(hl)
         inc hl
         ld d,(hl)
@@ -2062,7 +2133,7 @@ animb:  ld l,a                  ; A = paso por 4
         ex de,hl
 an1:    push bc
         ld a,ANIMP
-        out (7),a
+        call pagina
         ld de,lbuf
         ld bc,8
         ldir
@@ -2162,6 +2233,8 @@ espera: call leer
         dec (hl)
         jr nz,es2
         ld (hl),1
+        ld hl,quieto
+        ld (hl),0
         ret
 es1:    ld (hl),a
 es2:    call hora
@@ -2169,6 +2242,11 @@ es2:    call hora
         cp (hl)
         jr z,es3
         ld (hl),a
+        ld hl,quieto
+        inc (hl)
+        ld a,(hl)
+        cp REPOSO
+        jp nc,salir
         call barra
         xor a
         ret
@@ -2551,7 +2629,7 @@ enpag:  ld h,a                  ; a*320 = a*256 + a*64
         add hl,de
         ex de,hl
         ld a,b
-        out (7),a
+        call pagina
         ret
 linea:  ld a,(pal)              ; envia rw pixeles desde DE con la paleta
         ld h,a
@@ -2614,7 +2692,7 @@ m1:     or a
         jr m1
 marcar: call ficha
         ld a,b
-        out (7),a
+        call pagina
         jp pega
 mezcla: call ficha              ; lo mismo, mitad y mitad con el fondo
         ld a,b
@@ -2626,7 +2704,7 @@ mezcla: call ficha              ; lo mismo, mitad y mitad con el fondo
         ld a,PH
         ld (cn),a
 mz1:    ld a,(mpag)
-        out (7),a
+        call pagina
         ld hl,(mptr)
         ld de,lbuf
         ld bc,PW
@@ -2683,10 +2761,237 @@ mz2:    ld a,(de)
         dec (hl)
         jr nz,mz1
         ret
-salir:  ld a,81h
-        out (7),a               ; memoria como la espera el sistema
+; Pone en 8000h la pagina A de Brisa (0 es esta). Las paginas de una app van hacia abajo en la Flash
+pagina: push bc
+        ld b,a
+        ld a,(base)
+        sub b
+        ld b,a
+        rlca
+        and 1
+        out (0Fh),a
+        ld a,b
+        and 127
+        out (7),a
+        pop bc
+        ret
+
+salir:  call leer               ; que el sistema no reciba la tecla con que se salio
+        or a
+        jr nz,salir
+        call normal             ; memoria, velocidad y pantalla como las espera el sistema
+        call guardar
         call completo
+        ld de,0FFFFh
+        call caja
         call ventana
+        ld a,(vel)
+        out (20h),a
         ei
         rst 28h
-        dw 4027h                ; _JForceCmdNoChar
+        dw ESTADO
+        rst 28h
+        dw INICIO
+
+repon:  ld a,(vel)              ; deshace lo del arranque
+        out (20h),a
+normal: xor a
+        out (0Fh),a
+        ld a,81h
+        out (7),a
+        ret
+
+; Lo que se escribe en el editor llega en la AppVar BrisaDat; si no esta, sirve lo que trae la app.
+; Se copia a la RAM, a la direccion para la que se armo: marca BD, formato, direccion, largo, y luego lo que va a idtar.
+buscaDatos:
+        ld hl,(FPS)             ; aqui, porque despues la Flash tapa las variables del sistema
+        ld (dfps),hl
+        ld hl,ENVIADO
+        call nombra2
+        rst 28h
+        dw BUSCAR
+        ld a,1
+        jr nc,bd1
+        xor a
+bd1:    ld (dhay),a
+        ld a,b
+        ld (dpag),a
+        ld (ddir),de
+        ret
+; acarreo: no hay sitio en la RAM
+datos:  ld a,(dhay)
+        or a
+        jr z,da1
+        ld hl,(ddir)
+        ld a,(dpag)
+        or a
+        jr z,da0
+        call fisica             ; archivada: esta en la Flash
+        ld a,h
+        and 3Fh
+        or 80h
+        ld h,a
+da0:    call abreDatos
+        jr nc,copia
+        or a
+        scf
+        ret nz
+da1:    ld a,(base)             ; los que trae la app
+        sub DATOSP
+        call fisica
+        ld hl,8000h
+        call abreDatos
+        ret c
+copia:  ld bc,8                 ; de = destino, hl = origen
+        ex de,hl
+        add hl,bc
+        ex de,hl
+        push de
+        push hl
+        ld hl,(dlar)
+        or a
+        sbc hl,bc
+        ld b,h
+        ld c,l
+        pop hl
+co1:    call lee
+        ld (de),a
+        inc de
+        dec bc
+        ld a,b
+        or c
+        jr nz,co1
+        pop hl
+        ld de,idtar
+        ld bc,14
+        ldir
+        or a
+        ret
+; Busca la marca desde hl (antes puede venir el nombre) y revisa. Acarreo: con A = 0 no sirve, con A = 1 no cabe
+abreDatos:
+        ld bc,3000h
+ab5:    call lee
+        cp 44h
+        jr nz,ab6
+        ld a,c
+        cp 42h
+        jr z,ab7
+        ld a,44h
+ab6:    ld c,a
+        djnz ab5
+ab8:    xor a
+        scf
+        ret
+ab7:    call lee2
+        ld a,d
+        or a
+        jr nz,ab8
+        ld a,e
+        cp 1                    ; formato
+        jr nz,ab8
+        call lee2
+        ld (ddes),de
+        ld a,d
+        cp 0C0h
+        jr c,ab8
+        call lee2
+        ld (dlar),de
+        push hl
+        ld hl,(ddes)
+        add hl,de
+        jr c,ab9
+        ld de,RAMI+1
+        or a
+        sbc hl,de
+        ccf
+        jr c,ab9
+        ld hl,(dfps)            ; lo que ya ocupa el sistema
+        ld de,(ddes)
+        or a
+        sbc hl,de
+        ccf
+        pop hl
+        ld a,1
+        ret
+ab9:    pop hl
+        jr ab8
+lee2:   call lee
+        ld e,a
+        call lee
+        ld d,a
+        ret
+lee:    ld a,(dpag)             ; a = (hl), y avanza; en la Flash pasa a la pagina que sigue
+        or a
+        jr z,lee1
+        ld a,h
+        cp 0C0h
+        jr nz,lee1
+        ld h,80h
+        ld a,(dpag)
+        inc a
+        call fisica
+lee1:    ld a,(hl)
+        inc hl
+        ret
+fisica: ld (dpag),a             ; pone en 8000h la pagina A de la Flash
+        rlca
+        and 1
+        out (0Fh),a
+        ld a,(dpag)
+        and 127
+        out (7),a
+        ret
+
+; Lo que Brisa recuerda vive en la AppVar BrisaCfg
+cargar: ld hl,0                 ; si no hay nada guardado, empieza de cero
+        ld (gmag),hl
+        call buscar
+        ret nz
+        ex de,hl
+        ld de,gmag
+        ld bc,GTOTAL
+        ldir
+        ret
+guardar:
+        call buscar
+        jr z,gua1
+        ret nc                  ; existe, pero archivada o de otro tamano: no se toca
+        call nombra
+        ld hl,GTOTAL
+        rst 28h
+        dw CREAR
+        inc de
+        inc de
+gua1:    ld hl,gmag
+        ld bc,GTOTAL
+        ldir
+        ret
+; z: de = sus datos. nz con acarreo: no existe. nz sin acarreo: no sirve
+buscar: call nombra
+        rst 28h
+        dw BUSCAR
+        jr nc,bus1
+        or 1
+        scf
+        ret
+bus1:    ld a,b
+        or a
+        ret nz
+        ld a,(de)
+        cp GTOTAL
+        jr nz,bus2
+        inc de
+        ld a,(de)
+        inc de
+        or a
+        ret
+bus2:    or 1
+        ret
+nombra: ld hl,CONFIG
+nombra2:
+        ld de,OP1
+        ld bc,9
+        ldir
+        ret
+CONFIG: db 15h,66,114,105,115,97,67,102,103     ; "BrisaCfg"
+ENVIADO: db 15h,66,114,105,115,97,68,97,116    ; "BrisaDat"

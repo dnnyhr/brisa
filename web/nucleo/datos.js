@@ -12,7 +12,7 @@ export function fechaValida(s) {
 }
 export const horaValida = s => /^([01]\d|2[0-3]):[0-5]\d$/.test(s ?? "");
 
-export const vacio = () => ({formato: 1, ejemplo: false, nombre: "", horario: [], tareas: [], examenes: [], formulas: [], fondo: "Paisaje", fotos: [], paisaje: "", recuerdo: null});
+export const vacio = () => ({formato: 1, ejemplo: false, nombre: "", horario: [], tareas: [], examenes: [], formulas: [], fondo: "Paisaje", fotos: [], paisaje: "", recuerdo: null, enviado: null});
 
 const IMAGEN = /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/;
 // Acepta un respaldo de esta app o el datos.json de versiones anteriores
@@ -29,6 +29,8 @@ export function leerDocumento(j) {
   if (["Paisaje", "Noche", ...d.fotos.map(x => x.nombre)].includes(j.fondo)) d.fondo = j.fondo;
   if (j.paisaje === "dibujo" || IMAGEN.test(j.paisaje ?? "")) d.paisaje = j.paisaje;
   if (Array.isArray(j.recuerdo) && j.recuerdo.every(n => Number.isInteger(n) && n >= 0 && n < 256)) d.recuerdo = j.recuerdo;
+  // Lo último que se envió a la calculadora: sirve para saber qué tareas se marcaron allá
+  const e = j.enviado; if (e && Number.isInteger(e.id) && Array.isArray(e.tareas) && e.tareas.every(x => Array.isArray(x) && x.length === 3)) d.enviado = {id: e.id, tareas: e.tareas.map(([a, b, c]) => [t(a), t(b), c === true]), clave: t(e.clave), cuando: Number(e.cuando) || 0};
   return d;
 }
 

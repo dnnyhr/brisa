@@ -85,7 +85,7 @@ check("ningun texto se corta", !cuts.size, [...cuts].join(" | "));
 m.set("anim", 0);
 check("la pila queda equilibrada", c.sp === 0xFFEE, c.sp.toString(16));
 c.keys.add(TECLAS.Escape); c.run(1e6); c.keys.clear(); c.run(5e6);
-check("CLEAR en el escritorio sale y repone la memoria", c.done === 0x4027 && c.p7 === 0x81 && c.sp === 0xFFF0);
+check("CLEAR en el escritorio sale y repone la memoria", c.done === 0x4027 && c.p7 === 0x81 && c.pf === 0 && c.p20 === 0 && c.sp === 0xFFF0);
 
 // Menu
 {
@@ -107,7 +107,7 @@ check("CLEAR en el escritorio sale y repone la memoria", c.done === 0x4027 && c.
   }
   check("Menu: abre cada app igual que su icono, desde cualquier lugar", !wrong && eq(base), wrong);
   check("Menu: ningun texto se corta", !cuts.size, [...cuts].join(" | ")); check("la pila queda equilibrada", c.sp === 0xFFEE); console.log(`       abrir el menu: ${dt.toFixed(2)} s sin animacion`);
-  m.press("m"); m.press("ArrowUp"); c.keys.add(TECLAS.Enter); c.run(1e6); c.keys.clear(); c.run(5e6); check("Menu: Salir sale y repone la memoria", c.done === 0x4027 && c.p7 === 0x81 && c.sp === 0xFFF0);
+  m.press("m"); m.press("ArrowUp"); c.keys.add(TECLAS.Enter); c.run(1e6); c.keys.clear(); c.run(5e6); check("Menu: Salir sale y repone la memoria", c.done === 0x4027 && c.p7 === 0x81 && c.pf === 0 && c.p20 === 0 && c.sp === 0xFFF0);
 }
 
 // Tareas y Formulas
@@ -139,7 +139,7 @@ if (datos.tareas.length && G0) {
   check("Hoy cuenta lo marcado", m.log.includes(head()) && (!next || m.log.includes(next.texto)) && T.every((t, i) => !done[i] || !m.log.includes(t.texto) || T.some((u, j) => !done[j] && u.texto === t.texto)), JSON.stringify(m.log)); m.press("Escape");
   // Al volver a abrir Brisa se recuerda; si cambian los datos, manda lo nuevo
   const [at, len] = D.guardado, keep = c.ram[0].slice(at - 0xC000, at - 0xC000 + len);
-  const again = edit => { const k = new Calc(pages, D.prog, () => m.t); k.pc = D.inicio; k.ram[0].fill(0x5A); k.ram[0].set(edit(keep.slice()), at - 0xC000); let n = 0; while (k.pc !== D.espera) { k.step(); if (++n > 9e7) throw Error("no abre"); } return n => k.ram[0][D.ram[n[0]] - 0xC000 + (n[1] || 0)]; };
+  const again = edit => { const k = new Calc(pages, D.prog, () => m.t); k.pc = D.inicio; k.ram[0].fill(0x5A); k.ponVariable(D.recuerdo, edit(keep.slice())); let n = 0; while (k.pc !== D.espera) { k.step(); if (++n > 9e7) throw Error("no abre"); } return n => k.ram[0][D.ram[n[0]] - 0xC000 + (n[1] || 0)]; };
   let v = again(b => b); check("recuerda lo marcado y los ajustes al volver a abrir", T.every((_, i) => !!v(["hechas", i]) === done[i]) && v(["anim"]) === 0 && v(["burb"]) === 1);
   v = again(b => { b[2] ^= 2; return b; }); check("si las tareas cambiaron, usa las nuevas", T.every((_, i) => !!v(["hechas", i]) === T[i].hecha) && v(["anim"]) === 0);
   v = again(b => { b[4] ^= 2; b[6] = 77; return b; }); check("si los fondos cambiaron, usa el inicial", v(["tema"]) === 0 && !!v(["hechas", 0]) === done[0]);
@@ -158,6 +158,23 @@ if (datos.tareas.length && G0) {
   check("Formulas: abre cada materia, la recorre y vuelve a ella", ok, bad1);
   m.press("Escape"); check("Formulas: al cerrar el escritorio queda identico", c.lcd.every((v, i) => v === b2[i]));
   check("Tareas y Formulas: ningun texto se corta", !cuts.size, [...cuts].join(" | ")); check("la pila queda equilibrada", c.sp === 0xFFEE);
+}
+
+// Como app: guarda al salir, respeta lo ajeno, y corre en cualquier pagina
+{
+  const fuera = (c, max = 5e6) => { c.keys.add(TECLAS.Escape); c.run(1e6); c.keys.clear(); c.run(max); };
+  const [at, len] = D.guardado, nuevo = (prog = D.prog, antes = () => {}) => { const k = new Calc(prog === D.prog ? pages : Object.fromEntries(D.app.map((p, i) => [prog - i, p])), prog, () => secs("2026-12-28T10:41:00")); k.pc = D.inicio; antes(k); let n = 0; while (k.pc !== D.espera && k.done === null) { k.step(); if (++n > 9e7) throw Error("no abre"); } return k; };
+  let k = nuevo(); k.ram[0][D.ram.anim - 0xC000] = 0; k.ram[0][D.ram.hechas - 0xC000 + 2] = 1; const quiere = [...k.ram[0].slice(at - 0xC000, at - 0xC000 + len)]; fuera(k);
+  check("al salir crea su variable con lo que recuerda", k.done === 0x4027 && same([...k.variable(D.recuerdo)], quiere));
+  const guardada = k.variable(D.recuerdo); k = nuevo(D.prog, c => c.ponVariable(D.recuerdo, guardada)); check("y al volver a entrar lo usa", k.ram[0][D.ram.anim - 0xC000] === 0);
+  k.ram[0][D.ram.burb - 0xC000] = 0; fuera(k); check("la segunda vez actualiza la misma variable", k.done === 0x4027 && k.variable(D.recuerdo)[7] === 0);
+  const ajena = new Uint8Array(12).fill(9); k = nuevo(D.prog, c => c.ponVariable(D.recuerdo, ajena)); fuera(k); check("si la variable no es suya, no la toca", k.done === 0x4027 && same([...k.variable(D.recuerdo)], [...ajena]));
+  const casi = c => { const m = c.ram[1]; m[0x1E05] = 0x10; m[0x1E06] = 0xF0; }; k = nuevo(D.prog, casi); check("sin RAM libre avisa y no empieza", k.done === 0x44B0 && !k.ram[0].some(v => v));
+  const uno = nuevo().lcd; check("se ve igual en otras paginas de la Flash, tambien al cruzar la 80h", [0x8A, 0x60].every(p => nuevo(p).lcd.every((v, i) => v === uno[i])));
+  const e = new Calc(pages, D.prog, () => secs("2026-12-28T10:41:00")); e.pc = D.inicio; e.ram[0].fill(0x5A); e.keys.add(TECLAS.Enter); e.run(15e6 * 1.5);
+  const quieta = e.ram[0][D.ram.viva - 0xC000] === 1; e.keys.clear(); e.run(3e6); e.keys.add(TECLAS.Enter); e.run(15e6); check("abrirla con ENTER apretado no abre nada; al soltarlo y presionarlo si", quieta && e.ram[0][D.ram.viva - 0xC000] !== 1);
+  const f = nuevo(); f.keys.add(TECLAS.Escape); f.run(15e6); const espera = f.done === null; f.keys.clear(); f.run(5e6); check("no sale hasta que sueltan la tecla", espera && f.done === 0x4027);
+  const r = new Calc(pages, D.prog, () => secs("2026-12-28T10:41:00") + Math.floor(r.t / 15e6 * 60)); r.pc = D.inicio; r.run(4.5 * 15e6); const sigue = r.done === null; r.run(3 * 15e6); check("tras cinco minutos sin teclas sale sola", sigue && r.done === 0x4027 && r.p7 === 0x81);
 }
 
 // Animaciones: tras mucho movimiento, al detenerlas no debe quedar ningun rastro

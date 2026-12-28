@@ -1,7 +1,7 @@
 // Ensamblador Z80 mínimo: solo las instrucciones que usa Brisa. Lo que no conoce, da error.
 const R8 = {b: 0, c: 1, d: 2, e: 3, h: 4, l: 5, "(hl)": 6, a: 7}, R16 = {bc: 0, de: 1, hl: 2, sp: 3}, PP = {bc: 0, de: 1, hl: 2, af: 3};
 const CC = {nz: 0, z: 1, nc: 2, c: 3}, ALU = {add: 0, adc: 1, sub: 2, sbc: 3, and: 4, xor: 5, or: 6, cp: 7};
-const SOLAS = {nop: [0], di: [0xF3], ei: [0xFB], ret: [0xC9], ldir: [0xED, 0xB0], scf: [0x37], rrca: [0x0F], rlca: [0x07], rra: [0x1F], rla: [0x17]};
+const SOLAS = {nop: [0], di: [0xF3], ei: [0xFB], ret: [0xC9], ldir: [0xED, 0xB0], scf: [0x37], ccf: [0x3F], rrca: [0x0F], rlca: [0x07], rra: [0x1F], rla: [0x17]};
 const en = (tabla, x) => Object.hasOwn(tabla, x);
 const de = (tabla, x) => { if (!en(tabla, x)) throw Error(`no conozco "${x}"`); return tabla[x]; };
 

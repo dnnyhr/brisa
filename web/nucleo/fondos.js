@@ -76,6 +76,11 @@ export function fondoDeFoto(rgb, arte) {
   const pagina = partes => { const o = new Uint8Array(partes.reduce((n, p) => n + p.length, 0)); let i = 0; for (const p of partes) for (const v of p) o[i++] = lugar.get(v); return o; };
   const paginas = []; for (let y = 0; y < H; y += FILAS) paginas.push(pagina([entero.subarray(y * W, Math.min(H, y + FILAS) * W)]));
   paginas.push(pagina(elegidos.slice(0, 3)), pagina(elegidos.slice(3)), pagina(marcos), pagina(titulos));
+  // Una página que empieza con 255 parece vacía para la calculadora: ese color cambia de lugar con uno que no empiece ninguna
+  if (paginas.some(p => p[0] === 255)) {
+    let otro = 254; while (paginas.some(p => p[0] === otro)) otro--;
+    [pal[otro], pal[255]] = [pal[255], pal[otro]]; for (const p of paginas) p.forEach((v, i) => { if (v === 255) p[i] = otro; else if (v === otro) p[i] = 255; });
+  }
   return {paleta: pal, paginas};
 }
 

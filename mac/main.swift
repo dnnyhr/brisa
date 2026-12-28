@@ -1,5 +1,5 @@
 // Brisa para Mac: una ventana que muestra el editor (carpeta web) y guarda los datos en un archivo.
-// No usa la red. La calculadora se reconoce en Calculadora.swift.
+// No usa la red. La calculadora se reconoce en Calculadora.swift y se le habla en Enlace.swift.
 import Cocoa
 import UniformTypeIdentifiers
 import WebKit
@@ -52,6 +52,7 @@ final class Archivos: NSObject, WKURLSchemeHandler {
 final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, WKNavigationDelegate, WKUIDelegate {
     private var ventana: NSWindow!, web: WKWebView!, vigia: Vigia!, almacen: Almacen!
     private var ultima: String?, cerrando = false
+    private let enlace = EnlaceUSB(), cola = DispatchQueue(label: "usb")  // una cosa a la vez, sin trabar la ventana
 
     func applicationDidFinishLaunching(_ n: Notification) {
         do { almacen = try Almacen() } catch {
@@ -115,6 +116,12 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
             case ("guardar", let t?): try almacen.guardar(t, en: almacen.datos); responder(true, nil)
             case ("respaldar", let t?): try almacen.guardar(t, en: almacen.anterior); responder(true, nil)
             case ("calculadora", _): responder(Vigia.conectada().map { ["nombre": $0] } ?? NSNull(), nil)
+            case ("usb-abrir", _): let r = d["reiniciar"] as? Bool ?? false; usb(responder) { try $0.abrir(reiniciar: r); return true }
+            case ("usb-escribir", _):
+                guard let b = (d["datos"] as? String).flatMap({ Data(base64Encoded: $0) }), !b.isEmpty else { return responder(nil, "Pedido no válido.") }
+                usb(responder) { try $0.escribir(b); return true }
+            case ("usb-leer", _): let e = min(max(d["espera"] as? Double ?? 5, 0.1), 60); usb(responder) { try $0.leer(espera: e).base64EncodedString() }
+            case ("usb-cerrar", _): usb(responder) { $0.cerrar(); return true }
             case ("exportar", let t?):
                 let p = NSSavePanel(); p.nameFieldStringValue = d["nombre"] as? String ?? "Brisa.json"; p.allowedContentTypes = [.json]
                 p.beginSheetModal(for: ventana) { r in
@@ -124,6 +131,13 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
             default: responder(nil, "Pedido no válido.")
             }
         } catch { responder(nil, "No pude usar la carpeta de Brisa: \(error.localizedDescription)") }
+    }
+
+    private func usb(_ responder: @escaping (Any?, String?) -> Void, _ f: @escaping (EnlaceUSB) throws -> Any) {
+        cola.async { [enlace] in
+            let r = Result { try f(enlace) }
+            DispatchQueue.main.async { switch r { case .success(let v): responder(v, nil); case .failure(let e): responder(nil, e.localizedDescription) } }
+        }
     }
 
     // El editor vive en brisa://app/. Un enlace web se abre en el navegador.

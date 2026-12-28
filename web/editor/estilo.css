@@ -19,7 +19,11 @@ nav button { display: flex; align-items: center; gap: 11px; padding: 6px 10px; b
 nav img { filter: drop-shadow(0 2px 3px rgba(0, 30, 70, .45)); transition: transform .18s cubic-bezier(.3, 1.6, .6, 1); }
 nav button:hover { background: rgba(255, 255, 255, .2); } nav button:hover img { transform: scale(1.12); }
 nav button[aria-current] { border-color: rgba(255, 255, 255, .85); background: linear-gradient(rgba(255, 255, 255, .65), rgba(180, 235, 255, .28) 49%, rgba(20, 130, 220, .4) 51%, rgba(120, 235, 255, .6)); box-shadow: 0 0 14px rgba(150, 235, 255, .7); }
-.calculadora { display: flex; gap: 10px; margin-top: auto; padding: 11px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .5); background: rgba(2, 44, 96, .62); font-size: 13px; line-height: 1.35; }
+.conexion { display: grid; gap: 8px; margin-top: auto; }
+.conexion .principal { padding: 11px 8px; border: 1px solid #fff; border-radius: 99px; color: #fff; background: var(--gel); font-weight: 700; text-shadow: 0 1px 2px rgba(0, 40, 100, .7); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 3px 12px rgba(0, 40, 100, .45); cursor: pointer; }
+.conexion .principal:hover:not(:disabled) { box-shadow: inset 0 1px 0 #fff, 0 0 14px rgba(150, 235, 255, .95); } .conexion .principal:active:not(:disabled) { transform: translateY(1px); } .conexion .principal[aria-busy=true] { opacity: 1; cursor: progress; }
+.conexion p { font-size: 13px; line-height: 1.35; text-align: center; text-shadow: 0 1px 3px rgba(0, 32, 80, .9); } .conexion p:empty { display: none; }
+.calculadora { display: flex; gap: 10px; padding: 11px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .5); background: rgba(2, 44, 96, .62); font-size: 13px; line-height: 1.35; }
 .calculadora div { display: grid; gap: 3px; min-width: 0; } .calculadora button { justify-self: start; margin-top: 4px; }
 .calculadora i { flex: none; width: 15px; height: 15px; margin-top: 2px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .85); background: radial-gradient(circle at 50% 25%, #fff, #b9c9d6 45%, #6d8597); }
 .calculadora.si i { background: radial-gradient(circle at 50% 22%, #fff, #a9f045 42%, #2f9410); box-shadow: 0 0 10px #a9ff4a; } .calculadora.otra i { background: radial-gradient(circle at 50% 22%, #fff, #ffd23f 42%, #c98000); }

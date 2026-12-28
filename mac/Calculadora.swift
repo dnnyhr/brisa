@@ -1,4 +1,4 @@
-// Reconoce la calculadora por USB leyendo el registro de dispositivos de macOS. No abre la conexión ni le manda nada.
+// Reconoce la calculadora por USB leyendo el registro de dispositivos de macOS. No abre la conexión: eso lo hace Enlace.swift.
 import Foundation
 import IOKit
 
@@ -35,18 +35,23 @@ final class Vigia {
     }
     private static func vaciar(_ lista: io_iterator_t) { while case let s = IOIteratorNext(lista), s != 0 { IOObjectRelease(s) } }
 
-    /// Nombre de la calculadora conectada, o nil
-    static func conectada() -> String? {
+    private static func dato(_ s: io_service_t, _ k: String) -> Any? { IORegistryEntryCreateCFProperty(s, k as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() }
+
+    /// La calculadora conectada, o nil. Quien la recibe la suelta con IOObjectRelease.
+    static func buscar() -> io_service_t? {
         var lista: io_iterator_t = 0
         guard IOServiceGetMatchingServices(puertoUSB, filtro(), &lista) == KERN_SUCCESS else { return nil }
         defer { IOObjectRelease(lista) }
-        var nombre: String?
         while case let s = IOIteratorNext(lista), s != 0 {
-            defer { IOObjectRelease(s) }
-            func dato(_ k: String) -> Any? { IORegistryEntryCreateCFProperty(s, k as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() }
-            guard nombre == nil, let p = dato("idProduct") as? Int, productos.contains(p) else { continue }
-            nombre = (dato("USB Product Name") as? String) ?? "Calculadora TI"
+            if let p = dato(s, "idProduct") as? Int, productos.contains(p) { return s }
+            IOObjectRelease(s)
         }
-        return nombre
+        return nil
+    }
+    /// Su nombre, o nil
+    static func conectada() -> String? {
+        guard let s = buscar() else { return nil }
+        defer { IOObjectRelease(s) }
+        return (dato(s, "USB Product Name") as? String) ?? "Calculadora TI"
     }
 }
