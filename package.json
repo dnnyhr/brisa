@@ -1,6 +1,6 @@
 {
   "name": "brisa",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "Un escritorio para la TI-84 Plus C Silver Edition, con su editor",
   "type": "module",
   "private": true,

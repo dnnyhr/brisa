@@ -3815,7 +3815,15 @@ ce1:    ld a,(anim)
         jp z,escritorio
         ld b,1
         call anima
-        call marcar
+        ld a,(app)              ; se abrio sin seleccionar su icono: hay que reponerlo
+        cp 6
+        jr nc,ce3
+        ld hl,sel
+        cp (hl)
+        jr z,ce3
+        call rectA
+        call fondo
+ce3:    call marcar
         jp listo
 ; Recorre los pasos de la ventana de app: B = 0 abrir, 1 cerrar
 anima:  ld a,(app)
@@ -4442,7 +4450,7 @@ li1:    ld a,(de)
         ret
 rectSel:                        ; rx, ry, rw, rh del icono seleccionado
         ld a,(sel)
-        add a,a
+rectA:  add a,a                 ; lo mismo, del icono A
         add a,a
         ld e,a
         ld d,0

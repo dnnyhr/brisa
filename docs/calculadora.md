@@ -4,11 +4,11 @@ Brisa corre como aplicación en una TI-84 Plus C Silver Edition real (sistema 4.
 
 ## Lo que ya se comprobó en la calculadora real
 
-- El sistema acepta la aplicación firmada y Brisa se abre y se usa. Se instalaron las versiones 1.2, 1.3 y 1.4.0.
+- El sistema acepta la aplicación firmada y Brisa se abre y se usa. Se instalaron las versiones 1.2, 1.3, 1.4.0 y 1.4.1.
 - Los datos y las notas enviados desde el editor llegan completos: al leerlos de vuelta son iguales. Las tareas marcadas en la calculadora vuelven al editor.
 - Con un programa de prueba aparte se midieron los comandos de la pantalla (puertos 10h y 11h), el reloj (45h a 48h), los valores con que el sistema deja la pantalla y la memoria, y dónde hay RAM libre.
 
-## Lo que falló ahí y se corrigió en la 1.4.1
+## Lo que falló ahí y se corrigió en la 1.4.1 y la 1.4.2
 
 Estas correcciones pasan en los emuladores, y falta repetirlas en la calculadora.
 
@@ -17,6 +17,7 @@ Estas correcciones pasan en los emuladores, y falta repetirlas en la calculadora
 | F2 a F5 se movían como flechas | Las líneas del teclado tardan en soltarse, y Brisa leía el grupo siguiente demasiado pronto | Espera cerca del triple de lo que usa [KnightOS](https://github.com/KnightOS/kernel) entre un grupo y otro |
 | Una letra salía repetida | Al soltarla, la tecla rebota, y se contaba como otro toque | Una tecla se da por suelta tras 30 ms sin ningún contacto |
 | No encendía directo en Brisa | Usaba una llamada del sistema que no está documentada | Brisa duerme la pantalla y el procesador por su cuenta, y despierta con ON |
+| Al cerrar una ventana quedaba un pedazo sobre su icono | Si se abría con F3, F4 o F5, al cerrarla solo se redibujaba el icono seleccionado, que podía ser otro | Repone también el de la app que se cierra (1.4.2) |
 
 Los emuladores ahora imitan las líneas lentas y los rebotes: con el programa anterior, las pruebas fallan igual que la calculadora.
 
@@ -44,7 +45,7 @@ Ninguno de los dos lleva el sistema de Texas Instruments: las llamadas que Brisa
 
 ## Lo que falta comprobar
 
-- Las tres correcciones de la 1.4.1.
+- Las correcciones de la tabla de arriba.
 - Escribir, guardar y borrar notas en la calculadora, y que esos cambios lleguen al editor.
 - Los niveles de la batería: se supone que el sistema da un número de 0 a 4.
 - Que Brisa muestre los datos enviados.

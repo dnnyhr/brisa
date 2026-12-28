@@ -319,6 +319,20 @@ if (limpio.notas.length < 3) {
   check("con animaciones, cada pantalla termina igual que sin ellas", !mal, mal);
 }
 
+// Al cerrar, el escritorio queda entero: desde cada selección, con cada tecla de la barra y cada app del menú, y cerrando de cada forma
+{
+  const m = machine("2026-12-28T10:41:00", 1), c = m.c; m.set("burb", 0); const reloj = j => (j % 320 - 257) ** 2 + ((j / 320 | 0) - 42) ** 2 < 28 ** 2; let mal = "", veces = 0;
+  const RUTA = ["ArrowRight", "ArrowRight", "ArrowDown", "ArrowLeft", "ArrowLeft", "ArrowUp"], F = ["F2", "F3", "F4", "F5"];
+  const mira = (base, camino) => { veces++; let n = 0, uno = -1; c.lcd.forEach((v, j) => { if (v !== base[j] && !reloj(j)) { n++; if (uno < 0) uno = j; } }); if (n) { mal ||= `${camino}: ${n} puntos, el primero en ${uno % 320},${uno / 320 | 0}`; c.lcd.set(base); } };
+  const entero = () => { m.set("anim", 0); m.press("F2"); m.press("Escape"); m.set("anim", 1); return c.lcd.slice(); };  // sin animaciones se dibuja todo de nuevo
+  for (const [i, mueve] of [null, ...RUTA].entries()) {
+    if (mueve) m.press(mueve); const en = `seleccion ${m.v("sel")}`;
+    for (const f of F) for (const cierra of ["Escape", f, ["F1", "F1"], ...F.filter(x => x !== f).map(x => [x, "Escape"])]) { const antes = m.v("sel"), base = c.lcd.slice(); m.press(f); for (const k of [cierra].flat()) m.press(k); mira(m.v("sel") === antes ? base : entero(), `${en} ${f} ${[cierra].flat().join(" ")}`); if (m.v("sel") !== antes) mal ||= `${en} ${f}: cambio la seleccion`; }
+  }
+  for (let k = 0; k < 8; k++) { m.press("F1"); while (m.v("mn") !== k) m.press("ArrowDown"); m.press("Enter"); m.press("Escape"); const queda = c.lcd.slice(), base = entero(); c.lcd.set(queda); mira(base, `menu, fila ${k}`); }
+  check("al cerrar una ventana no queda nada de ella, se abra y se cierre como sea", !mal, mal || veces);
+}
+
 // Animaciones: tras mucho movimiento, al detenerlas no debe quedar ningun rastro
 {
   const m = machine("2026-12-28T10:41:00", 1), c = m.c, base = c.lcd.slice();

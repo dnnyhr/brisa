@@ -7,7 +7,7 @@
 > [!IMPORTANT]
 > **Brisa ya corre en una TI-84 Plus C Silver Edition real.** Se instaló como aplicación, con herramientas aparte: el editor todavía no la instala, y este repositorio no trae el archivo para hacerlo. El botón «Enviar a la calculadora» lleva tus datos a una que ya tenga Brisa 1.4.
 >
-> Al probar la 1.4.0 en la calculadora fallaron las teclas F2 a F5, algunas letras se repetían y no encendía directo en Brisa. La 1.4.1 lo corrige, pero por ahora solo se ha probado en emuladores. Qué está comprobado y qué falta, en [docs/calculadora.md](docs/calculadora.md).
+> Al probar la 1.4.0 en la calculadora fallaron las teclas F2 a F5, algunas letras se repetían y no encendía directo en Brisa. La 1.4.1 lo corrige, y la 1.4.2 quita un pedazo de ventana que a veces quedaba sobre un icono al cerrarla, pero por ahora solo se ha probado en emuladores. Qué está comprobado y qué falta, en [docs/calculadora.md](docs/calculadora.md).
 
 ## Qué hace
 
@@ -43,7 +43,7 @@ También tiene la app Hoy, que resume tu día, y Ajustes, para el fondo, las bur
 
 Funciona en macOS 11 o posterior, con Intel o Apple Silicon.
 
-1. Descarga el instalador de [Releases](https://github.com/dnnyhr/brisa/releases). El publicado es el 1.2.0; el 1.4.1, que es el de esta página, saldrá cuando termine de probarse en la calculadora. Mientras tanto puedes armarlo tú, como se explica abajo.
+1. Descarga el instalador de [Releases](https://github.com/dnnyhr/brisa/releases). El publicado es el 1.2.0; el 1.4.2, que es el de esta página, saldrá cuando termine de probarse en la calculadora. Mientras tanto puedes armarlo tú, como se explica abajo.
 2. Ábrelo y arrastra Brisa a Aplicaciones.
 3. La primera vez, macOS avisará que no puede verificar al desarrollador, porque la app no está firmada con una cuenta de pago de Apple. Ve a **Ajustes del Sistema → Privacidad y seguridad**, baja hasta el aviso sobre Brisa y elige **Abrir de todos modos**.
 
@@ -96,7 +96,7 @@ Arma la app de Mac, la usa sola con datos temporales y revisa que guarde, que se
 
 ## Lo que sigue
 
-1. Probar la 1.4.1 en la calculadora real y publicar su instalador.
+1. Probar la 1.4.2 en la calculadora real y publicar su instalador.
 2. Instalar Brisa desde el editor.
 3. Chat.
 
