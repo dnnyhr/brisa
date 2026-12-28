@@ -4,13 +4,14 @@ Brisa corre como aplicación en una TI-84 Plus C Silver Edition real (sistema 4.
 
 ## Lo que ya se comprobó en la calculadora real
 
-- El sistema acepta la aplicación firmada y Brisa se abre y se usa. Se instalaron las versiones 1.2, 1.3, 1.4.0 y 1.4.1.
+- El sistema acepta la aplicación firmada y Brisa se abre y se usa. Se instalaron las versiones 1.2, 1.3, 1.4.0, 1.4.1 y 1.4.2.
 - Los datos y las notas enviados desde el editor llegan completos: al leerlos de vuelta son iguales. Las tareas marcadas en la calculadora vuelven al editor.
+- Se puede escribir una nota y guardarla: queda en su propia variable y sigue ahí después de reinstalar Brisa.
 - Con un programa de prueba aparte se midieron los comandos de la pantalla (puertos 10h y 11h), el reloj (45h a 48h), los valores con que el sistema deja la pantalla y la memoria, y dónde hay RAM libre.
 
 ## Lo que falló ahí y se corrigió en la 1.4.1 y la 1.4.2
 
-Estas correcciones pasan en los emuladores, y falta repetirlas en la calculadora.
+Con la 1.4.2 se repitieron en la calculadora y ya no pasan. De las teclas de la barra se repitieron F3, F4 y F5.
 
 | Qué pasaba | Por qué | Ahora |
 |---|---|---|
@@ -45,11 +46,10 @@ Ninguno de los dos lleva el sistema de Texas Instruments: las llamadas que Brisa
 
 ## Lo que falta comprobar
 
-- Las correcciones de la tabla de arriba.
-- Escribir, guardar y borrar notas en la calculadora, y que esos cambios lleguen al editor.
+- Borrar notas en la calculadora, y que lo que escribes o borras ahí llegue al editor.
 - Los niveles de la batería: se supone que el sistema da un número de 0 a 4.
 - Que Brisa muestre los datos enviados.
-- Enviar una foto a la calculadora real, y cambiarla por otra. Al reemplazar variables archivadas, el sistema puede tener que reorganizar la Flash, y eso no se ha visto por USB.
+- Ver en la calculadora real una foto enviada, y cambiarla por otra. Al reemplazar variables archivadas, el sistema puede tener que reorganizar la Flash, y eso no se ha visto por USB.
 - Instalar Brisa desde el editor, que aún no lo ofrece.
 
 ## Enviar tus datos
