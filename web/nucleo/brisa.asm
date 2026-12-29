@@ -13,7 +13,8 @@ lcdDat  equ 11h
         db 80h,21h,1            ; generacion
         db 80h,31h,1            ; version
         db 80h,48h,66,114,105,115,97,32,32,32   ; "Brisa"
-        db 80h,81h,PAGINAS
+        db 80h,81h
+cuantas: db 0               ; paginas: las escribe el armador al acomodarlas
         db 80h,90h              ; sin pantalla de bienvenida
         db 3,22h,9,0            ; fecha
         db 2,0
@@ -2841,7 +2842,14 @@ usaTema:
         jr c,ut1
         xor a                   ; la foto que se usaba ya no esta
         ld (tema),a
-ut1:    cp NTEMAS
+ut1:    ld hl,DIBUJOS-60        ; sus dibujos sueltos: 15 fichas por fondo, y las de la foto al final
+        ld de,60
+        ld b,a
+        inc b
+ut3:    add hl,de
+        djnz ut3
+        ld (dibus),hl
+        cp NTEMAS
         jr nz,ut2
         ld a,FOTO
         ld (fpag),a
@@ -3579,9 +3587,6 @@ car:    ld hl,(bp)
 estilo: ld de,est
         ld bc,8
         ldir
-        ld a,(est)              ; pagina de las letras: normal o negrita
-        add a,LETRAS
-        ld (fletra),a
         ret
 en:     ld (tx),de
         ld (ty),a
@@ -3647,7 +3652,7 @@ mi2:    pop de
 glifo:  ld l,a                  ; hl = dibujo de la letra A, con su pagina puesta
         ld h,80h
         add hl,hl
-        ld a,(fletra)
+        ld a,LETRAS
         call pagina
         ld a,h
         or 80h
@@ -3861,10 +3866,9 @@ mc0:    or a
         pop af
         ld b,0
         call nz,anima
-        ld a,(fpag)             ; vidrio ya mezclado: cuatro tiras y el titulo de la aplicacion app
-        add a,NPAGS+2
+        ld a,14                 ; vidrio ya mezclado: cuatro tiras y el titulo de la aplicacion app
+        call dibujo
         call paginaT
-        ld de,8000h
         ld hl,TIRAS
         ld b,4
 mc1:    push bc
@@ -3893,24 +3897,34 @@ mc1:    push bc
         djnz mc1
         ld hl,TX
         ld (rx),hl
-        ld hl,TW
-        ld (rw),hl
         ld a,TY
         ld (ry),a
         ld a,TH
         ld (rh),a
-        ld a,(fpag)
-        add a,NPAGS+3
-        call paginaT
         ld a,(app)
-        ld hl,8000h
-        ld de,TW*TH
-        inc a
-mc2:    dec a
-        jr z,mc3
+        add a,6
+        call dibujo             ; solo mide lo que ocupa: el resto ya es igual a la tira
+        ld b,0
+        ld (rw),bc
+        call paginaT
+        jr pega
+; Dibujo A del fondo puesto: 0 a 5, iconos seleccionados; 6 a 13, titulos; 14, tiras. a = pagina, de = lugar, c = ancho
+dibujo: add a,a
+        add a,a
+        ld e,a
+        ld d,0
+        ld hl,(dibus)
         add hl,de
-        jr mc2
-mc3:    ex de,hl
+        ld a,MENUP
+        call pagina
+        ld a,(hl)
+        inc hl
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
+        inc hl
+        ld c,(hl)
+        ret
 ; Pega en rx, ry, rw, rh los pixeles que siguen en DE
 pega:   push de
         call ventana
@@ -4749,22 +4763,10 @@ rectA:  add a,a                 ; lo mismo, del icono A
         ld (rh),a
         ret
 ficha:  call rectSel            ; b = pagina, de = dibujo del icono seleccionado con su cristal
-        ld a,(fpag)
-        add a,NPAGS
-        ld b,a
         ld a,(sel)
-        ld de,8000h
-        cp 3
-        jr c,m1
-        sub 3
-        inc b
-m1:     or a
-        ret z
-        ld hl,PW*PH
-        add hl,de
-        ex de,hl
-        dec a
-        jr m1
+        call dibujo
+        ld b,a
+        ret
 marcar: ld a,(sel)
         cp 6
         ld a,0

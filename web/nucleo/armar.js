@@ -2,13 +2,13 @@
 import {ensamblar} from "./ensamblador.js";
 import {DIAS, DIAS_LARGOS, TOPES} from "./datos.js";
 
-const PAGINA = 16384, LETRAS = 2, PASOS = 4, DATOS = 5, MENU = 6, FONDOS = 7;  // la 0 y la 1 son el programa; en la Flash van hacia abajo desde BASE
+const PAGINA = 16384, LETRAS = 2, PASOS = 3, MENU = 4, DATOS = 5, FONDOS = 6;  // la 0 y la 1 son el programa; en la Flash van hacia abajo desde BASE
 const BASE = 0xDA;  // solo para el emulador: en la calculadora la decide el sistema al instalar
 // Lo más arriba posible de la RAM libre, para estorbar solo si queda muy poca: datos (hasta NOTA), la nota que se escribe, una fila de la foto, su paleta, variables, lo guardado,
 // la ficha de la foto, la de las notas y los renglones a la vista
 const NOTA = 0xE8C0, FILAB = 0xECC0, PALF = 0xEE00, RAM = 0xF000, GUARDADO = 0xF240, FTAB = 0xF260, FNOM = 0xF2A0, NTAB = 0xF2C0, NLIS = 0xF300, RENG = 0xF318, RENA = 0xF32A, FIN = 0xF33C, FOTO = 0x80;
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
-const VARS = ("sel fpag pal miant rx ry rw rh cy cn tx ty lim est _1 _2 _3 fletra gp bg bp hd it fy e1 e2 e3 dia ds hr mi ahora dm ms pj pp pn tn tp eh ep ed gro dx dy ax ay " +
+const VARS = ("sel fpag pal miant rx ry rw rh cy cn tx ty lim est _1 _2 _3 dibus gp bg bp hd it fy e1 e2 e3 dia ds hr mi ahora dm ms pj pp pn tn tp eh ep ed gro dx dy ax ay " +
   "ln tope lfn lch mn viva tec ritmo cuadro sg sgv mcol borra bx by bs bo bn fila mpag mptr by0 by1 by2 by3 base vel quieto dhay dmar hayf fid fnid idfo ntem nfil tpag fch fof fcn fde dfps dpag ddir ddes dlar idtar idfon pnom pdia ptar pexa app enapp sig salta rapido condel bat an cald cdi cmes ccol nmod ncas nn nlp nlen nfin ncur ntop notop nmay ncam ncon nren nrl nde nha nfi nx np ndel tecn nrep nsue ra rb rs re gent gres psp fres falta fpf buf").split(" ");
 const GTOTAL = 10 + TOPES.tareas, DIA0 = Date.UTC(1997, 0, 1), minutos = h => +h.slice(0, 2) * 60 + +h.slice(3), corto = f => `${+f.slice(8)} ${MESES[+f.slice(5, 7) - 1].slice(0, 3)}`;
 const c565 = s => { const n = parseInt(s.slice(1).replace(/^(.)(.)(.)$/, "$1$1$2$2$3$3"), 16); return Math.round((n >> 16) * 31 / 255) << 11 | Math.round((n >> 8 & 255) * 63 / 255) << 5 | Math.round((n & 255) * 31 / 255); };
@@ -75,6 +75,17 @@ export function comoEscribir(letra, puesta = 0) {
   return null;
 }
 
+// Pone cada dibujo suelto en el hueco más justo, del más grande al más chico, y agrega páginas solo si ya no hay. En la última cabe todavía la firma
+function acomoda(paginas, sueltos, indice) {
+  const usado = Object.values(paginas).map(p => p.length), partes = usado.map(() => []), tope = PAGINA - 80, fijas = usado.length;
+  for (const s of sueltos.toSorted((a, b) => b.datos.length - a.datos.length)) {
+    const n = s.datos.length; let en = -1; usado.forEach((u, i) => { if (u + n <= (i < fijas ? PAGINA : tope) && (en < 0 || u > usado[en])) en = i; });
+    if (en < 0) { en = usado.length; usado.push(0); partes.push([]); }
+    indice.set([en, usado[en] & 255, 0x80 + (usado[en] >> 8), s.ancho], s.ficha); partes[en].push(s.datos); usado[en] += n;
+  }
+  partes.forEach((l, i) => { if (!l.length) return; const p = new Uint8Array(usado[i]), antes = paginas[i] ?? []; p.set(antes); let d = antes.length; for (const x of l) { p.set(x, d); d += x.length; } paginas[i] = p; });
+}
+
 export function armar(limpio, {programa, arte, fondo = "Paisaje"}) {
   // El programa va en dos páginas que empiezan con la misma parte común: 0, el escritorio; 1, las aplicaciones. Cada texto o tabla va en la parte que lo usa
   const temas = arte.temas, textos = {comun: new Map(), 0: new Map(), 1: new Map()}, cola = {comun: [], 0: [], 1: []}; let parte = "comun";
@@ -105,16 +116,27 @@ export function armar(limpio, {programa, arte, fondo = "Paisaje"}) {
   const [, generales, manecillas, marcos, sitios] = /^([^]*?)(^UNIDAD:[^]*?)(^TIRAS:[^]*?)(^SITIOS:[^]*)$/m.exec(arte.tablas[0]);
   cola.comun.push(generales, marcos); cola[0].push(manecillas, sitios, arte.tablas[1]); palabras(0, "OPCIONES", arte.opciones);
 
-  const paginas = {[LETRAS]: arte.fuentes[0].pagina, [LETRAS + 1]: arte.fuentes[1].pagina, [PASOS]: arte.pasos, [MENU]: arte.menu}, filas = [], colores = ["        align 256"];
+  if (arte.fuentes.some(f => f.pagina.some((v, i) => v !== arte.fuentes[0].pagina[i]))) throw Error("Brisa solo lleva una clase de letra.");
+  const paginas = {[LETRAS]: arte.fuentes[0].pagina, [PASOS]: arte.pasos, [MENU]: arte.menu}, filas = [], colores = ["        align 256"];
   const indice = c => arte.letras.indexOf(c), sigue = [...arte.signos].map((_, k) => k);
   for (const v of VARIANTES) { const k = [...v].map(indice).filter(n => n >= 0); k.forEach((n, i) => { sigue[n] = k[(i + 1) % k.length]; }); }
   cola[1].push(`ANCHOS: db ${arte.fuentes[0].anchos.join(",")}`);
   // Tablas que no caben con el programa: van en la página del menú, que se ve desde 8000h
   const tablas = {LETRERO: TECLADO.flatMap(m => [...m].map(c => c === "·" ? 255 : indice(c === "Θ" ? "θ" : c))), VARIANTE: sigue, PANT: ENCENDER}, lugares = {}; let pie = [...arte.menu];
+  // Dibujos sueltos, 15 por fondo: página, lugar y ancho. Los de la foto van en orden dentro de sus páginas; los de los fondos se acomodan al final, en los huecos
+  const {NPAGS, PW, PH, TW, TH, TX, TY} = arte.simbolos, porHoja = 3, sueltos = [], [tx, ty, tw, tth] = arte.tiras[0], fichas = temas.length * 60;
+  tablas.DIBUJOS = [...new Array(fichas).fill(0), ...Array.from({length: 15}, (_, i) => i < 6 ? [NPAGS + Math.floor(i / porHoja), i % porHoja * PW * PH, PW] : i < 14 ? [NPAGS + 3, (i - 6) * TW * TH, TW] : [NPAGS + 2, 0, 0]).flatMap(([p, d, w]) => [FOTO + p, d & 255, 0x80 + (d >> 8), w])];
   for (const [n, t] of Object.entries(tablas)) { lugares[n] = 0x8000 + pie.length; pie = pie.concat(t); } paginas[MENU] = Uint8Array.from(pie);
   palabras(1, "MODOS", ["abc", "ABC", "123"]); palabras(0, "INICIAL", [..."LMMJVSD"]); parte = "comun";
   temas.forEach((t, k) => {
-    const primera = FONDOS + 9 * k; t.paginas.forEach((p, i) => { paginas[primera + i] = p; });
+    const primera = FONDOS + (NPAGS + 1) * k, guarda = (i, datos, ancho) => sueltos.push({datos, ancho, ficha: lugares.DIBUJOS - 0x8000 + (15 * k + i) * 4});
+    t.paginas.slice(0, NPAGS).forEach((p, i) => { paginas[primera + i] = p; }); const tiras = paginas[primera + NPAGS] = t.paginas[NPAGS + 2]; paginas[MENU].set([primera + NPAGS, 0, 0x80, 0], lugares.DIBUJOS - 0x8000 + (15 * k + 14) * 4);
+    for (let i = 0; i < 6; i++) { const d = i % porHoja * PW * PH; guarda(i, t.paginas[NPAGS + Math.floor(i / porHoja)].subarray(d, d + PW * PH), PW); }
+    // El título va encima de la primera tira: a la derecha, lo que es igual a ella no se guarda
+    for (let i = 0; i < 8; i++) {
+      const d = t.paginas[NPAGS + 3].subarray(i * TW * TH, (i + 1) * TW * TH), igual = x => { for (let y = 0; y < TH; y++) if (d[y * TW + x] !== tiras[(TY - ty + y) * tw + TX - tx + x]) return false; return true; };
+      let w = TW; while (w > 1 && igual(w - 1)) w--; guarda(6 + i, Uint8Array.from({length: w * TH}, (_, n) => d[Math.floor(n / w) * TW + n % w]), w);
+    }
     filas.push(`        db ${primera},PAL_${k}/256\n        dw ${texto(t.nombre)}`);
     colores.push(`PAL_${k}: db ${t.paleta.map(v => v >> 8).join(",")}\n        db ${t.paleta.map(v => v & 255).join(",")}`);
   });
@@ -126,10 +148,11 @@ export function armar(limpio, {programa, arte, fondo = "Paisaje"}) {
   Object.assign(ram, {gmag: GUARDADO, gtar: GUARDADO + 2, gtem: GUARDADO + 4, tema: GUARDADO + 6, burb: GUARDADO + 7, anim: GUARDADO + 8, auto: GUARDADO + 9, hechas: GUARDADO + PRIMERA_MARCA});
   if (ram.lbuf + 60 > GUARDADO) throw Error("Las variables de Brisa no caben en su lugar.");
   const {bloque, idTareas} = empacar(limpio, {arte, fondo}); paginas[DATOS] = bloque;
-  const {codigo, secciones, simbolos} = ensamblar([...lineas, ...Object.entries(cola).flatMap(([p, l]) => ["        seccion " + p, ...l])].join("\n"), 0x4080, {...arte.simbolos, ...ram, ...lugares, RAMI: NOTA, RAMF: FIN, NOTA, NMAX: TOPES.nota, NOTASM: TOPES.notas, NTAB, NLIS, RENG, RENA, FILAB, PALF, FTAB, FNOM, FOTO, GTOTAL, FORMATO, PAGINAS: FONDOS + 9 * temas.length, LETRAS, ANIMP: PASOS, DATOSP: DATOS, MENUP: MENU, NTEMAS: temas.length, MARCAG: MARCA_RECUERDO, IDLISTA: huella(temas.map(t => t.nombre))});
+  const {codigo, secciones, simbolos} = ensamblar([...lineas, ...Object.entries(cola).flatMap(([p, l]) => ["        seccion " + p, ...l])].join("\n"), 0x4080, {...arte.simbolos, ...ram, ...lugares, RAMI: NOTA, RAMF: FIN, NOTA, NMAX: TOPES.nota, NOTASM: TOPES.notas, NTAB, NLIS, RENG, RENA, FILAB, PALF, FTAB, FNOM, FOTO, GTOTAL, FORMATO, LETRAS, ANIMP: PASOS, DATOSP: DATOS, MENUP: MENU, NTEMAS: temas.length, MARCAG: MARCA_RECUERDO, IDLISTA: huella(temas.map(t => t.nombre))});
   // La página 1 no lleva encabezado: el sistema solo debe ver una app
   const programas = [secciones.cabeza, new Uint8Array(128)].map((cabeza, p) => Uint8Array.from([...cabeza, ...codigo, ...secciones[p]])); programas.forEach((p, n) => { paginas[n] = p; });
   if (programas.some(p => p.length > PAGINA)) throw Error("El programa no cabe en sus páginas.");
+  acomoda(paginas, sueltos, paginas[MENU]); paginas[0][simbolos.cuantas - 0x4000] = Object.keys(paginas).length;
   if (Object.values(paginas).some(p => p[0] === 255)) throw Error("Una página empieza con FFh y la calculadora la creería vacía.");
   const orden = Object.keys(paginas).map(Number).sort((a, b) => a - b);
   return {paginas: Object.fromEntries(orden.map(n => [BASE - n, paginas[n]])), app: orden.map(n => paginas[n]), prog: BASE, inicio: simbolos.inicio, espera: simbolos.espera, salir: simbolos.fuera, teclaN: simbolos.teclaN, simbolos, texto: simbolos.texto, ram, signos: arte.signos, temas: temas.map(t => t.nombre), opciones: arte.opciones, lugarMenu: arte.lugarMenu,

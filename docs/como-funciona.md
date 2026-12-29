@@ -24,11 +24,14 @@ lo que escribes ──► datos.js ──► armar.js ──► páginas de memo
 |---|---|
 | 0 | Programa: lo común, el escritorio, el menú, el calendario y Ajustes |
 | 1 | Programa: lo común otra vez, y Hoy, Horario, Tareas, Pendientes, Notas y Archivos |
-| 2 y 3 | Letras normal y negrita |
-| 4 | Pasos de las animaciones |
+| 2 | Letras |
+| 3 | Pasos de las animaciones |
+| 4 | Menú, letras del teclado, valores para encender la pantalla y el índice de los dibujos sueltos |
 | 5 | Los datos de fábrica |
-| 6 | Menú, letras del teclado y valores para encender la pantalla |
-| 7 en adelante | Nueve páginas por fondo |
+| 6 en adelante | Seis páginas por fondo: cinco de la imagen y una de los bordes de la ventana |
+| Las últimas | Los dibujos sueltos que no cupieron antes |
+
+Los dibujos sueltos son los iconos seleccionados y los títulos de las ventanas. `armar.js` los acomoda en lo que sobra al final de cada página, del más grande al más chico, y de cada título guarda solo lo que no es igual a la barra de atrás. Así Brisa ocupa 20 páginas (328 KB) en vez de 24, y no va más lenta: nada está comprimido.
 
 En la calculadora van hacia abajo desde la que decida el sistema.
 
