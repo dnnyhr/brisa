@@ -40,7 +40,7 @@ function expected(iso) {
   const left = datos.tareas.filter(t => !t.hecha), h = d.getUTCHours(), dm = d.getUTCDate(), mo = ML[d.getUTCMonth()];
   const far = ex && (ex.n > 1 ? `en ${ex.n} días` : ex.n ? "mañana" : "hoy"), short = f => `${+f.slice(8)} ${ML[+f.slice(5, 7) - 1].slice(0, 3)}`;
   return {w, list, now, next, day, desk: [`${h}:${String(d.getUTCMinutes()).padStart(2, "0")}`, `${dm} ${mo.slice(0, 3)}`, `${DL[w].slice(0, 3)} ${dm} ${mo.slice(0, 3)}`,
-      ...(next ? [`${when} ${next.c.inicio}`, next.c.materia, next.c.salon] : ["Sin clases"]), ...(ex ? [!ex.n ? `${ex.e.tipo} hoy` : ancho(`${ex.e.tipo}: ${ex.n} d`) < 98 ? `${ex.e.tipo}: ${ex.n} d` : far, ex.e.detalle] : ["Libre", "Sin pendientes"])],
+      ...(next ? [when !== "Ahora" ? `${when} ${next.c.inicio}` : min(next.c.fin) - now < 100 ? `Termina en ${min(next.c.fin) - now}` : `Termina ${next.c.fin}`, next.c.materia, next.c.salon] : ["Sin clases"]), ...(ex ? [!ex.n ? `${ex.e.tipo} hoy` : ancho(`${ex.e.tipo}: ${ex.n} d`) < 98 ? `${ex.e.tipo}: ${ex.n} d` : far, ex.e.detalle] : ["Libre", "Sin pendientes"])],
     hoy: [`Buen${h < 5 || h >= 19 ? "as noches" : h < 12 ? "os días" : "as tardes"}${datos.nombre ? ", " + datos.nombre : ""}`, `${DL[w]} ${dm} de ${mo}`,
       ...(next ? [`${when}, ${next.c.inicio}–${next.c.fin}`, next.c.materia, next.c.salon] : ["Clases", "No tienes clases guardadas"]),
       ...(left.length ? [`${left.length} tarea${left.length > 1 ? "s" : ""} por hacer`, left[0].texto, short(left[0].fecha)] : ["Tareas", "Todo listo"]),
@@ -50,7 +50,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const rows = (x, i) => { const l = x.list(i); return ["<", ">", ...D3, ...(l.length ? l.flatMap(c => [`${c.inicio}–${c.fin}`, c.materia, c.salon]) : ["Sin clases este día"])]; };
 
 // Fechas dificiles mas otras al azar (siempre las mismas)
-const dates = ["1997-01-01T00:00:00", "2000-02-29T23:59:59", "2026-12-28T10:41:00", "2026-12-28T08:00:00", "2026-12-28T09:29:59", "2026-12-28T09:30:00", "2026-12-28T17:00:00",
+const dates = ["1997-01-01T00:00:00", "2000-02-29T23:59:59", "2026-12-28T10:41:00", "2026-12-28T08:00:00", "2026-12-28T09:29:59", "2026-12-28T09:30:00", "2026-12-28T15:00:00", "2026-12-28T15:20:59", "2026-12-28T15:21:00", "2026-12-28T17:00:00",
   "2026-12-31T23:59:00", "2027-01-01T00:00:00", "2027-01-07T12:00:00", "2027-01-08T07:00:00", "2027-01-15T19:00:00", "2027-01-16T04:59:00", "2028-02-29T05:00:00", "2028-03-01T18:59:00", "2028-12-31T12:00:00"];
 for (let i = 0, s = 7; i < 60; i++) { s = s * 48271 % 2147483647; dates.push(new Date((secs("2025-01-01T00:00:00") + E0 + s % 126144000) * 1000).toISOString().slice(0, 19)); }
 const err = {desk: [], hoy: [], hor: []};

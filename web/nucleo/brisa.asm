@@ -7,6 +7,7 @@ lcdCmd  equ 10h
 lcdDat  equ 11h
 
 ; Encabezado de app. El firmador escribe el tamano
+        seccion cabeza
         db 80h,0Fh,0,0,0,0
         db 80h,12h,1,0Fh        ; llave de las apps gratuitas de este modelo
         db 80h,21h,1            ; generacion
@@ -18,6 +19,7 @@ lcdDat  equ 11h
         db 2,0
         db 80h,70h              ; aqui empieza el programa
         align 128
+        seccion comun
 
 ; Lo del sistema en la TI-84 Plus C SE
 OP1     equ 84AEh
@@ -36,7 +38,9 @@ SINERR  equ 5Ch                 ; APP_POP_ERRORH
 BANDON  equ 89F9h               ; bandera onInterrupt
 REPOSO  equ 5                   ; minutos sin teclas para salir; despues el sistema se apaga solo
 
-inicio:
+inicio: jp ^empieza             ; el sistema entra aqui, en la primera pagina
+        seccion 0
+empieza:
         ld a,(FPS+1)            ; sin sitio en la RAM no se toca nada
         cp RAMI/256
         jr nc,lleno
@@ -198,7 +202,7 @@ bucle:  call espera
         call minuto
         jr bucle
 b1:     cp 5
-        jp z,salir
+        jp z,fuera
         cp 6
         jp z,entra
         cp 7
@@ -350,7 +354,7 @@ me6:    ld (mn),a
         jr me2
 me7:    ld a,(mn)
         cp NFILAM-1
-        jp z,salir
+        jp z,fuera
         ld (app),a
         call quita
         ld a,(app)
@@ -462,6 +466,7 @@ op6:    ld a,(hl)
         call tabla
         jp texto
 
+        seccion comun
 ; Vidrio: el fondo del rectangulo mezclado a la mitad con blanco
 vidrio: call ventana
         ld a,(ry)
@@ -518,13 +523,70 @@ abrir:  xor a
         inc a
         ld (enapp),a
         ld a,(app)
+        ld e,a
+        add a,a
+        add a,e
+        ld e,a
+        ld d,0
         ld hl,PUERTAS
-        call tabla
+        add hl,de
+        ld a,(hl)               ; pagina y lugar
+        inc hl
+        call apunta
+; Sigue en hl, en la pagina de programa A. La parte comun esta en el mismo lugar en todas, asi que no se nota el cambio
+ve:     ld b,a
+        ld a,(base)
+        sub b
+        ld c,a
+        in a,(0Eh)
+        rrca                    ; en que mitad de la Flash estamos
+        xor c
+        rla
+        jr c,sm2
+        ld a,c
+        and 127
+        out (6),a
         jp (hl)
-PUERTAS: dw chat,hoy,horario,notas,tareas,ajustes,pendi,archivos
+sm2:    push hl                 ; queda en la otra mitad: son dos puertos, y a medio cambio no puede faltar el programa.
+        xor a                   ; se hace desde la copia que se ve en 8000h
+        call pagina
+        jp sm3+4000h
+sm3:    ld a,c
+        rlca
+        and 1
+        out (0Eh),a
+        ld a,c
+        and 127
+        out (6),a
+        ret
+PUERTAS: db 0
+        dw ^chat
+        db 1
+        dw ^hoy
+        db 1
+        dw ^horario
+        db 1
+        dw ^notas
+        db 1
+        dw ^tareas
+        db 0
+        dw ^ajustes
+        db 1
+        dw ^pendi
+        db 1
+        dw ^archivos
+; Cierra la aplicacion y vuelve al escritorio, que esta en la primera pagina
+cerrar: ld hl,^cierra
+        jr sm4
+fuera:  ld hl,^salir
+sm4:    xor a
+        jr ve
+        seccion 0
 chat:   call marco
         @t NEG 20 60 "Todavía no está lista"
         @t TXT 20 80 "Llega en la siguiente etapa."
+        jp ab1
+        seccion comun
 ab1:    call espera
         cp 5
         jp z,cerrar
@@ -532,6 +594,7 @@ ab1:    call espera
         jp z,cerrar
         jr ab1
 
+        seccion 1
 ; ---------------------------------------------------------------- Hoy
 hoy:    call marco
         jr ho0
@@ -824,10 +887,12 @@ hr13:   ld a,(hd)
 hr15:   dec a
 hr14:   ld (hd),a
         jp hr1
+        seccion comun
 enfila: ld a,(fy)
         inc a
         jp en
 
+        seccion 1
 ; ---------------------------------------------------------------- Tareas
 tareas: call marco
         ld hl,(ptar)
@@ -949,6 +1014,7 @@ fichaT: ld a,(it)
         add hl,de
         ret
 
+        seccion 0
 ; ---------------------------------------------------------------- Calendario: se abre con el reloj del escritorio
 calendario:
         xor a
@@ -1157,6 +1223,7 @@ co2:    add a,26
         djnz co2
         ld e,a
         ret
+        seccion comun
 semana: inc hl                  ; A = dia de la semana (0 = lunes) del dia HL
         inc hl
         ld b,h
@@ -1164,6 +1231,7 @@ semana: inc hl                  ; A = dia de la semana (0 = lunes) del dia HL
         ld de,0
         ld a,7
         jp divide
+        seccion 0
 hayPen: ld hl,(pexa)            ; z si hay un pendiente el dia cdi
         ld b,(hl)
         inc hl
@@ -1181,6 +1249,7 @@ hp1:    push hl
 hp2:    djnz hp1
         or 1
         ret
+        seccion comun
 ponA:   ld a,(an)               ; agrega el ano
         cp 4
         jr c,pn1
@@ -1191,6 +1260,7 @@ pn1:    add a,96
         @s "19"
 pn2:    call pon
         jp num2
+        seccion 1
 ; ---------------------------------------------------------------- Pendientes: expos, pruebas, trabajos, eventos
 pendi:  call marco
         ld hl,(pexa)
@@ -1773,13 +1843,7 @@ guardaN:
         ld hl,NOTA
         ldir
         call nombraN
-        ei
-        ld hl,gN1               ; si no se puede archivar, se queda en la RAM
-        call CONERR
-        rst 28h
-        dw ARCHIVAR
-        call SINERR
-gN1:    di
+        call archiva
         call trasSis
         or a
         ret
@@ -2407,6 +2471,7 @@ cR2:    ld (nx),bc
         ld (rh),a
         ld de,C_AZUL
         jp caja
+        seccion comun
 ; Espera una tecla de todo el teclado: A = grupo por 8 mas bit, 56 = ON. Las flechas y DEL se repiten.
 ; Una letra solo vuelve a contar despues de soltarla un momento: las teclas rebotan
 teclaN: call leeT
@@ -2486,6 +2551,7 @@ lT2:    rra
         ret
 lT3:    ld a,c
         ret
+        seccion 1
 ; ---------------------------------------------------------------- Lista con seleccion y desplazamiento
 ; ln = cuantos, hd = elegido, tope = primero a la vista, lfn = dibuja la fila it, lch = encabezado.
 ; Vuelve con A = 5 (CLEAR) o 6 (ENTER).
@@ -2613,6 +2679,7 @@ signo:  push bc
 en1:    ld hl,(lch)
         jp (hl)
 
+        seccion 0
 ; ---------------------------------------------------------------- Ajustes: fondo de pantalla
 ajustes:
         ld a,(tema)
@@ -2738,6 +2805,7 @@ opcion: call cpt                  ; hl = ajuste de la fila A
         ld hl,auto
         ret
 
+        seccion comun
 elTema: add a,a                 ; hl = ficha del fondo A
         add a,a
         ld e,a
@@ -2745,6 +2813,7 @@ elTema: add a,a                 ; hl = ficha del fondo A
         ld hl,TEMAS
         add hl,de
         ret
+        seccion 0
 nomTema:                        ; hl = nombre del fondo A
         cp NTEMAS
         ld hl,FNOM
@@ -2753,16 +2822,19 @@ nomTema:                        ; hl = nombre del fondo A
         inc hl
         inc hl
         jp apunta
+        seccion comun
 cpt:    push hl                 ; compara A con cuantos fondos hay
         ld hl,ntem
         cp (hl)
         pop hl
         ret
+        seccion 0
 cpt2:   push hl                 ; y con cuantas filas tiene Ajustes
         ld hl,nfil
         cp (hl)
         pop hl
         ret
+        seccion comun
 usaTema:
         ld a,(tema)
         call cpt
@@ -2784,6 +2856,7 @@ ut2:    call elTema
         ld (pal),a
         ret
 
+        seccion 0
 ; ---------------------------------------------------------------- Widgets del escritorio
 limpia: ld hl,204
         ld (rx),hl
@@ -2805,6 +2878,7 @@ limpiaC:                        ; solo el de la clase
         ld (rh),a
         jp fondo
 
+        seccion comun
 barra:                          ; hora y fecha de la barra
         ld hl,240
         ld (rx),hl
@@ -2885,6 +2959,7 @@ PILA:   db 3
         db 211,2
         dw 5,0FFFFh
 
+        seccion 0
 widgets:
         call fecha
         @p WID 0 0
@@ -2974,15 +3049,43 @@ wi14:   @t WIL 211 106 "Libertad"
         jr z,wi16
         @s "Es la última"
 wi16:   call texto
-        jr wi5
+        jp wi5
 wi12:   call nuevo
-        call cuando
+        ld a,(pn)
+        or a
+        jr z,wi17
+        ld a,2                  ; esta en clase: cuantos minutos le quedan
+        call campo
+        ld de,(ahora)
+        or a
+        sbc hl,de
+        ld a,h
+        or a
+        ld a,l
+        jr nz,wi18
+        cp 100
+        jr nc,wi18
+        push af
+        @s "Termina en "
+        call pon
+        pop af
+        call num
+        jr wi19
+wi18:   @s "Termina "           ; tres cifras no caben: la hora en que termina
+        call pon
+        ld a,8
+        call campo
+        ld de,6
+        add hl,de
+        call pon
+        jr wi19
+wi17:   call cuando
         @s " "
         call pon
 wi15:   ld a,10
         call campo
         call pon
-        @p WIL 211 106
+wi19:   @p WIL 211 106
         call vuelca
         @p WID 211 124
         ld hl,308
@@ -3095,6 +3198,7 @@ parte:  ld a,h                  ; hl = parte entera con signo
         ld h,a
         ret
 
+        seccion comun
 ; ---------------------------------------------------------------- Datos
 ; Proxima clase o la de ahora: pj = dias que faltan (FFh ninguna), pp = clase, pn = 1 si va ahora
 proxima:
@@ -3194,6 +3298,7 @@ cu1:    ld hl,DIACORTO
         call tabla
         jp pon
 
+        seccion 1
 ; tn = tareas sin hacer, tp = la primera
 pendientes:
         xor a
@@ -3221,6 +3326,7 @@ pe2:    push de
 pe3:    djnz pe1
         ret
 
+        seccion comun
 ; Siguiente examen: eh = 1 si hay, ep = ficha, ed = dias que faltan
 examen: xor a
         ld (eh),a
@@ -3482,6 +3588,7 @@ en:     ld (tx),de
         ld hl,308
         ld (lim),hl
         ret
+        seccion 1
 aparte: ld hl,E_GRI             ; sigue en gris, un poco separado
         call estilo
         ld hl,(tx)
@@ -3489,6 +3596,7 @@ aparte: ld hl,E_GRI             ; sigue en gris, un poco separado
         add hl,de
         ld (tx),hl
         ret
+        seccion comun
 vuelca: ld hl,buf
 texto:  nop
 te1:    ld a,(hl)
@@ -3546,12 +3654,15 @@ glifo:  ld l,a                  ; hl = dibujo de la letra A, con su pagina puest
         ld h,a
         jp apunta
 
-letra:  call glifo              ; se copia a la RAM: la pagina hace falta para el fondo
-        ld de,gbuf
+letra:  call glifo
+        ld a,(est+1)
+        or a
+        jr z,lt1
+        ld de,gbuf              ; sobre la imagen de fondo: se copia a la RAM, porque la pagina hace falta para el fondo
         ld bc,GTAM
         ldir
         ld hl,gbuf
-        ld a,(hl)
+lt1:    ld a,(hl)
         inc hl
         ld (gp),hl
         ld e,a
@@ -3574,86 +3685,142 @@ cabe:
         ld (ry),a
         ld a,FH
         ld (rh),a
-        ld (cn),a
-        call ventana
+        call ventana            ; c = lcdDat
+        exx
+        ld b,FH                 ; en el otro juego de registros: filas, y los colores de la letra y de su orilla
+        ld c,lcdDat
+        ld de,(est+6)
+        ld hl,(est+4)
+        exx
         ld a,(est+1)
         or a
-        jr nz,sobre
+        jp nz,sobre
 
-        ld hl,(gp)              ; sobre un color liso
-le1:    ld a,(rw)
+        ld a,(rw)               ; sobre un color liso, en grupos de cuatro puntos: 0 fondo, 1 orilla, 2 y 3 letra
         ld b,a
-le2:    ld c,(hl)
-        inc hl
-        ld d,4
-le3:    ld a,c
-        rlca
-        rlca
-        ld c,a
         and 3
-        jr z,le4
-        dec a
+        ld (gres),a
+        ld a,b
+        rrca
+        rrca
+        and 63
+        ld (gent),a
+        ld de,(est+2)
+        ld hl,(gp)
+le1:    ld a,(gent)
+        or a
         jr z,le5
-        ld a,(est+7)
-        out (lcdDat),a
-        ld a,(est+6)
-        out (lcdDat),a
-        jr le6
-le4:    ld a,(est+3)
-        out (lcdDat),a
-        ld a,(est+2)
-        out (lcdDat),a
-        jr le6
-le5:    ld a,(est+5)
-        out (lcdDat),a
-        ld a,(est+4)
-        out (lcdDat),a
-le6:    dec b
-        jr z,le7
-        dec d
+        ld b,a
+le2:    ld a,(hl)
+        inc hl
+        or a
         jr nz,le3
-        jr le2
-le7:    ld a,(cn)
-        dec a
-        ld (cn),a
+        repite 4
+        out (c),d
+        out (c),e
+        fin
+        djnz le2
+        jr le5
+le3:    repite 4
+        add a,a
+        jr c,lf#
+        add a,a
+        jr c,lm#
+        out (c),d
+        out (c),e
+lv#:
+        fin
+        djnz le2
+le5:    ld a,(gres)             ; los que sobran al final de la fila
+        or a
+        jr z,le7
+        ld b,a
+        ld a,(hl)
+        inc hl
+le6:    add a,a
+        jr c,lf4
+        add a,a
+        jr c,lm4
+        out (c),d
+        out (c),e
+lv4:    djnz le6
+le7:    exx
+        dec b
+        exx
         jr nz,le1
         ret
+        repite 5
+lf#:    add a,a
+        exx
+        out (c),d
+        out (c),e
+        exx
+        jr lv#
+lm#:    exx
+        out (c),h
+        out (c),l
+        exx
+        jr lv#
+        fin
 
 sobre:  ld a,(ry)               ; sobre la imagen de fondo
         ld (cy),a
-so1:    ld a,(cy)
-        call dirfila
-        ld (bg),de
+        exx
         ld hl,(gp)
+        exx
+        ld a,(cy)
+        call dirfila            ; de = puntos del fondo
+so1:    ld a,(pal)
+        ld h,a
         ld a,(rw)
-        ld b,a
-so2:    ld c,(hl)
-        inc hl
-        ld d,4
-so3:    push hl
-        ld hl,(bg)
+        ld c,a
+so2:    exx
         ld a,(hl)
         inc hl
-        ld (bg),hl
+        exx
+        ld b,a
+        repite 4
+        ld a,(de)
+        inc de
         ld l,a
-        ld a,(pal)
-        ld h,a
+        sla b
+        jr c,sf#
+        sla b
+        jr c,sn#
+        ld a,(hl)
+        out (lcdDat),a
+        inc h
+        ld a,(hl)
+        out (lcdDat),a
+        dec h
+sv#:    dec c
+        jr z,so6
+        fin
+        jr so2
+so6:    exx
+        dec b
+        exx
+        ret z
+        call otrafila
+        jr so1
+        repite 4
+sf#:    sla b
+        exx
+        out (c),d
+        out (c),e
+        exx
+        jr sv#
+sn#:    call media
+        jr sv#
+        fin
+media:  push bc                 ; un punto mitad fondo, mitad letra
+        push de
+        push hl
         ld a,(hl)
         inc h
         ld l,(hl)
-        ld h,a                  ; hl = color del fondo
-        ld a,c
-        rlca
-        rlca
-        ld c,a
-        and 3
-        jr z,so5
-        push de
+        ld h,a
         ld de,(est+6)
-        dec a
-        jr nz,so4
-        push bc                 ; mitad fondo, mitad letra
-        ld a,h
         xor d
         and 0F7h
         ld b,a
@@ -3670,26 +3837,13 @@ so3:    push hl
         and e
         ld l,a
         add hl,bc
-        pop bc
-        ex de,hl
-so4:    ex de,hl
-        pop de
-so5:    ld a,h
+        ld a,h
         out (lcdDat),a
         ld a,l
         out (lcdDat),a
         pop hl
-        dec b
-        jr z,so6
-        dec d
-        jr nz,so3
-        jr so2
-so6:    ld (gp),hl
-        ld hl,cy
-        inc (hl)
-        ld hl,cn
-        dec (hl)
-        jr nz,so1
+        pop de
+        pop bc
         ret
 
 ; ---------------------------------------------------------------- Ventana de una aplicacion
@@ -3768,20 +3922,19 @@ pg1:    ld a,(tpag)
         jr nz,pg2
         call linea
         jr pg3
-pg2:    ex de,hl                ; de la foto: cada fila pasa por la RAM
-        ld de,FILAB
+pg2:    ex de,hl                ; de la foto
         ld bc,(rw)
-        call copiaT
+        call verT
         push hl
-        ld de,FILAB
         call linea
         pop de
 pg3:    ld hl,cn
         dec (hl)
         jr nz,pg1
         ret
+        seccion 0
 ; Encoge la ventana hacia su icono y vuelve al escritorio
-cerrar: ld a,(salta)            ; se cerro con una tecla de la barra: sigue con esa
+cierra: ld a,(salta)            ; se cerro con una tecla de la barra: sigue con esa
         or a
         jr z,ce1
         ld b,a
@@ -3825,6 +3978,7 @@ ce1:    ld a,(anim)
         call fondo
 ce3:    call marcar
         jp listo
+        seccion comun
 ; Recorre los pasos de la ventana de app: B = 0 abrir, 1 cerrar
 anima:  ld a,(app)
         add a,a
@@ -3908,29 +4062,43 @@ ca1:    push bc
         pop bc
         djnz ca1
         ret
-; Rectangulo rx, ry, rw, rh de color DE
+; Rectangulo rx, ry, rw, rh de color DE. Los puntos van seguidos, de 16 en 16. DE queda igual
 caja:   push de
         call ventana
         pop de
+        ld bc,(rw)
         ld a,(rh)
-        ld (cn),a
-cj1:    ld bc,(rw)
-        ld a,c
-        ld c,b
-        ld b,a
-        or a
-        jr z,cj2
-        inc c
-cj2:    ld a,d
-        out (lcdDat),a
-        ld a,e
-        out (lcdDat),a
-        djnz cj2
-        dec c
-        jr nz,cj2
-        ld hl,cn
-        dec (hl)
+        ld hl,0
+cj1:    add hl,bc               ; hl = cuantos puntos
+        dec a
         jr nz,cj1
+        ld c,lcdDat
+        ld a,l
+        and 15
+        jr z,cj3
+        ld b,a                  ; primero los que sobran
+cj2:    out (c),d
+        out (c),e
+        djnz cj2
+cj3:    repite 4
+        srl h
+        rr l
+        fin
+        ld a,h
+        or l
+        ret z
+        ld a,l
+        or a
+        jr z,cj4
+        inc h
+cj4:    ld b,l
+cj5:    repite 16
+        out (c),d
+        out (c),e
+        fin
+        djnz cj5
+        dec h
+        jr nz,cj5
         ret
 
 ; ---------------------------------------------------------------- Teclado
@@ -3992,15 +4160,16 @@ es2:    call hora
 es5:    ld (hl),0               ; mucho rato sin teclas
         ld a,(auto)
         or a
-        jp z,salir
+        jp z,fuera
         ld a,13
         jr es4
 es3:    ld a,(viva)
         ld hl,anim
         and (hl)
-        call nz,paso
+        call nz,^paso           ; solo en el escritorio y el menu, que van en esa pagina
         jr espera
 
+        seccion 0
 ; ---------------------------------------------------------------- Escritorio en movimiento
 paso:   ld hl,ritmo
         dec (hl)
@@ -4241,6 +4410,7 @@ bu9:    ld a,(fila)
         cp 16
         jp nz,bu4
         ret
+        seccion comun
 leer:   ld b,13
         in a,(4)                ; ON
         bit 3,a
@@ -4340,31 +4510,54 @@ lcdReg: ld c,a                  ; registro A = HL
         ld a,l
         out (lcdDat),a
         ret
-ventana:                        ; dibuja a partir de rx, ry, rw, rh
+ventana:                        ; dibuja a partir de rx, ry, rw, rh. No toca B
+        ld c,lcdDat
         ld a,(ry)
         ld l,a
         ld h,0
+        xor a                   ; cada registro de la pantalla: su numero (un cero antes) y su valor
+        out (lcdCmd),a
         ld a,50h
-        call lcdReg
+        out (lcdCmd),a
+        out (c),h
+        out (c),l
+        xor a
+        out (lcdCmd),a
         ld a,20h
-        call lcdReg
+        out (lcdCmd),a
+        out (c),h
+        out (c),l
+        xor a
+        out (lcdCmd),a
+        ld a,51h
+        out (lcdCmd),a
         ld a,(rh)
         dec a
-        ld e,a
-        ld d,0
-        add hl,de
-        ld a,51h
-        call lcdReg
+        add a,l
+        out (c),h
+        out (c),a
         ld hl,(rx)
+        xor a
+        out (lcdCmd),a
         ld a,52h
-        call lcdReg
+        out (lcdCmd),a
+        out (c),h
+        out (c),l
+        xor a
+        out (lcdCmd),a
         ld a,21h
-        call lcdReg
+        out (lcdCmd),a
+        out (c),h
+        out (c),l
         ld de,(rw)
         add hl,de
         dec hl
+        xor a
+        out (lcdCmd),a
         ld a,53h
-        call lcdReg
+        out (lcdCmd),a
+        out (c),h
+        out (c),l
         xor a
         out (lcdCmd),a
         ld a,22h
@@ -4385,14 +4578,25 @@ fondo:  call ventana            ; copia el rectangulo desde la imagen de fondo
         ld (cy),a
         ld a,(rh)
         ld (cn),a
-fo1:    ld a,(cy)
+        ld a,(cy)
         call dirfila
-        call linea
-        ld hl,cy
-        inc (hl)
+fo1:    call linea
         ld hl,cn
         dec (hl)
-        jr nz,fo1
+        ret z
+        call otrafila
+        jr fo1
+; La fila que sigue: de = donde termino la anterior. Casi siempre basta con sumar
+otrafila:
+        ld hl,cy
+        inc (hl)
+        ld a,(hl)
+        ld hl,fres
+        dec (hl)
+        jr z,dirfila
+        ld hl,(falta)
+        add hl,de
+        ex de,hl
         ret
 dirfila:                        ; de = pixel rx de la fila A, con su pagina puesta
         ld hl,fpag
@@ -4402,7 +4606,16 @@ pag:    cp NFILAS
         sub NFILAS
         inc b
         jr pag
-enpag:  ld h,a                  ; a*320 = a*256 + a*64
+enpag:  ld c,a
+        ld a,NFILAS             ; cuantas filas quedan en esta pagina
+        sub c
+        ld (fres),a
+        ld hl,320               ; y cuanto falta del final de una al principio de la otra
+        ld de,(rw)
+        or a
+        sbc hl,de
+        ld (falta),hl
+        ld h,c                  ; fila*320 = fila*256 + fila*64
         ld l,0
         ld d,h
         ld e,l
@@ -4413,29 +4626,32 @@ enpag:  ld h,a                  ; a*320 = a*256 + a*64
         add hl,de
         ld de,(rx)
         add hl,de
-        ld de,8000h
-        add hl,de
         ld a,b
         bit 7,a
         jr nz,df1
+        ld de,8000h
+        add hl,de
         ex de,hl
-        call pagina
-        ret
-df1:    ld de,FILAB             ; de la foto: la parte que se va a usar pasa a la RAM
-        ld bc,(rw)
-        call copiaT
-        ld de,FILAB
-        ret
-linea:  ld a,(pal)              ; envia rw pixeles desde DE con la paleta
+        jp pagina
+df1:    ld bc,(rw)              ; de la foto
+        ld de,fres
+        push af
+        ld a,1
+        ld (de),a
+        pop af
+        jp verT
+; Envia rw pixeles desde DE con la paleta. DE queda despues del ultimo
+linea:  ld a,(pal)
         ld h,a
         ld bc,(rw)
-        ld a,c
-        ld c,b
-        ld b,a
+        ld a,b
         or a
-        jr z,li1
-        inc c
-li1:    ld a,(de)
+        jr nz,ln2
+        ld a,c
+        cp 14
+        jr nc,ln2
+        ld b,c                  ; pocos: uno por uno
+ln1:    ld a,(de)
         inc de
         ld l,a
         ld a,(hl)
@@ -4444,10 +4660,74 @@ li1:    ld a,(de)
         ld a,(hl)
         out (lcdDat),a
         dec h
-        djnz li1
-        dec c
-        jr nz,li1
+        djnz ln1
         ret
+ln2:    srl b                   ; muchos: de dos en dos, leyendolos con la pila (las interrupciones estan apagadas)
+        rr c
+        jr nc,ln3
+        ld a,(de)               ; son impares
+        inc de
+        ld l,a
+        ld a,(hl)
+        out (lcdDat),a
+        inc h
+        ld a,(hl)
+        out (lcdDat),a
+        dec h
+ln3:    ld (psp),sp
+        ex de,hl
+        ld sp,hl
+        ld b,d                  ; d = parte alta de los colores, b = parte baja
+        inc b
+        ld a,c                  ; vueltas de ocho pares; la primera empieza a la mitad si no son exactas
+        add a,7
+        rrca
+        rrca
+        rrca
+        and 31
+        exx
+        ld b,a
+        exx
+        xor a
+        sub c
+        and 7
+        ld c,a
+        add a,a
+        add a,a
+        add a,a
+        add a,a
+        add a,c
+        ld hl,ln5
+        add a,l
+        ld l,a
+        jr nc,ln4
+        inc h
+ln4:    jp (hl)
+ln5:    repite 8                ; 17 bytes por par
+        pop hl
+        ld e,l
+        ld c,l
+        ld a,(de)
+        out (lcdDat),a
+        ld a,(bc)
+        out (lcdDat),a
+        ld e,h
+        ld c,h
+        ld a,(de)
+        out (lcdDat),a
+        ld a,(bc)
+        out (lcdDat),a
+        fin
+        exx
+        dec b
+        exx
+        jp nz,ln5
+        ld hl,0
+        add hl,sp
+        ex de,hl
+        ld sp,(psp)
+        ret
+        seccion 0
 rectSel:                        ; rx, ry, rw, rh del icono seleccionado
         ld a,(sel)
 rectA:  add a,a                 ; lo mismo, del icono A
@@ -4510,23 +4790,29 @@ mz1:    ld a,(mpag)
         ld (mptr),hl
         ld a,(cy)
         call dirfila
+        ld a,(pal)              ; en un juego de registros los dos dibujos, en el otro los colores
+        ld c,a
+        ld b,PW
         ld hl,lbuf
-mz2:    ld a,(de)
-        inc de
-        push de
-        ld c,(hl)
+mz2:    ld a,(hl)
         inc hl
-        push hl
+        exx
         ld l,a
-        ld a,(pal)
+        exx
+        ld a,c
+        exx
         ld h,a
-        ld d,(hl)
-        inc h
-        ld e,(hl)
-        ld l,c
-        ld c,(hl)
-        dec h
         ld b,(hl)
+        inc h
+        ld c,(hl)
+        exx
+        ld a,(de)
+        inc de
+        exx
+        ld l,a
+        ld e,(hl)
+        dec h
+        ld d,(hl)
         ld a,b
         xor d
         and 0F7h
@@ -4548,17 +4834,15 @@ mz2:    ld a,(de)
         out (lcdDat),a
         ld a,l
         out (lcdDat),a
-        pop hl
-        pop de
-        ld a,l
-        cp (lbuf+PW)&255
-        jr nz,mz2
+        exx
+        djnz mz2
         ld hl,cy
         inc (hl)
         ld hl,cn
         dec (hl)
-        jr nz,mz1
+        jp nz,mz1
         ret
+        seccion comun
 ; Paginas de un fondo: las de la foto (desde FOTO) no estan en Brisa, sino en sus variables
 paginaT:
         ld (tpag),a
@@ -4579,6 +4863,67 @@ ct1:    and 127
         pop hl
         add hl,bc
         ret
+; de = donde ver BC bytes de la foto desde HL, en su pagina A. hl queda despues.
+; Se leen de la Flash; solo los que quedan partidos entre dos trozos o dos paginas pasan por la RAM
+verT:   and 127
+        ld (fpf),a
+        push hl
+        push bc
+        add a,a
+        bit 5,h
+        jr z,vt1
+        inc a
+vt1:    ld e,a                  ; en que trozo esta
+        ld a,h
+        and 1Fh
+        ld h,a
+        push hl
+        add hl,bc
+        dec hl
+        ld a,h
+        cp 20h
+        pop hl
+        jr nc,vt4               ; sigue en otro trozo
+        ld (fof),hl
+        ld a,e
+        call trozo
+        ld a,(hl)
+        inc hl
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
+        ld hl,(fof)
+        add hl,de
+        ld e,a
+        ld a,h
+        cp 0C0h
+        jr c,vt2
+        sub 40h
+        ld h,a
+        inc e
+vt2:    push hl
+        add hl,bc
+        dec hl
+        ld a,h
+        cp 0C0h
+        pop hl
+        jr nc,vt4               ; sigue en otra pagina
+        ld a,e
+        call fisica
+        ex de,hl
+vt3:    pop bc
+        pop hl
+        add hl,bc
+        ret
+vt4:    pop bc
+        pop hl
+        push hl
+        push bc
+        ld de,FILAB
+        ld a,(fpf)
+        call traeF
+        ld de,FILAB
+        jr vt3
 ; Lo mismo desde la foto. Va en trozos de 2000h, dos por pagina, y cada trozo puede seguir en otra pagina de la Flash
 traeF:  add a,a
         bit 5,h
@@ -4674,6 +5019,7 @@ pagina: push bc
         pop bc
         ret
 
+        seccion 0
 salir:  call sueltas            ; que el sistema no reciba la tecla con que se salio
         jr nz,salir
         call normal             ; memoria, velocidad y pantalla como las espera el sistema
@@ -4698,7 +5044,7 @@ salir:  call sueltas            ; que el sistema no reciba la tecla con que se s
 ; Apaga la calculadora desde Brisa: duerme la pantalla y el procesador hasta que se presione ON, y vuelve al escritorio
 apaga:  ld a,(auto)
         or a
-        jp z,salir
+        jp z,fuera
 apa1:   call sueltas            ; que suelten ON
         jr nz,apa1
         call normal
@@ -4808,12 +5154,15 @@ pau1:   dec bc
         ret
 repon:  ld a,(vel)              ; deshace lo del arranque
         out (20h),a
+        jp normal
+        seccion comun
 normal: xor a
         out (0Fh),a
         ld a,81h
         out (7),a
         ret
 
+        seccion 0
 ; Lo que se escribe en el editor llega en la AppVar BrisaDat; si no esta, sirve lo que trae la app.
 ; Se copia a la RAM, a la direccion para la que se armo: marca BD, formato, direccion, largo, y luego lo que va a idtar.
 buscaDatos:
@@ -4831,6 +5180,7 @@ bd1:    ld (dhay),a
         ld (dpag),a
         ld (ddir),de
         ret
+        seccion comun
 ; Deja lista para leer la variable que esta en la pagina A, direccion hl
 situa:  or a
         jr z,sit1
@@ -4842,6 +5192,7 @@ situa:  or a
         ret
 sit1:   ld (dpag),a
         jp normal
+        seccion 0
 ; acarreo: no hay sitio en la RAM
 datos:  ld a,(dhay)
         or a
@@ -4926,6 +5277,7 @@ ab7:    call lee2
         ret
 ab9:    pop hl
         jr ab8
+        seccion comun
 ; Busca desde hl las letras B y A. z: hl queda despues de ellas
 marca:  ld (dmar),a
         ld bc,3000h
@@ -5097,6 +5449,7 @@ fisica: ld (dpag),a             ; pone en 8000h la pagina A de la Flash
         out (7),a
         ret
 
+        seccion 0
 ; Lo que Brisa recuerda vive en la AppVar BrisaAju
 cargar: ld hl,0                 ; si no hay nada guardado, empieza de cero
         ld (gmag),hl
@@ -5143,11 +5496,29 @@ bus1:    ld a,b
 bus2:    or 1
         ret
 nombra: ld hl,CONFIG
+        jp nombra2
+        seccion comun
 nombra2:
         ld de,OP1
         ld bc,9
         ldir
         ret
+        seccion 0
 CONFIG: db 15h,66,114,105,115,97,65,106,117     ; "BrisaAju"
 ENVIADO: db 15h,66,114,105,115,97,68,97,116    ; "BrisaDat"
+        seccion comun
 LAFOTO: db 15h,66,114,105,115,97,70,65,0         ; "BrisaFA"
+; Archiva la variable que esta en OP1. Si no se puede, se queda en la RAM.
+; Aqui, en la parte comun, porque tras un error el sistema puede volver con cualquiera de las dos paginas
+archiva:
+        ei
+        ld hl,ar1c
+        call CONERR
+        rst 28h
+        dw ARCHIVAR
+        call SINERR
+ar1c:   di
+        ld hl,ar2c
+        ld a,1
+        jp ve
+ar2c:   ret

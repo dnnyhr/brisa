@@ -22,14 +22,28 @@ lo que escribes ──► datos.js ──► armar.js ──► páginas de memo
 
 | Página | Contenido |
 |---|---|
-| 10h | Programa y tablas |
-| 11h y 12h | Letras normal y negrita |
-| 13h | Pasos de las animaciones |
-| 14h | Los datos de fábrica |
-| 15h | Menú, letras del teclado y valores para encender la pantalla |
-| 16h en adelante | Nueve páginas por fondo |
+| 0 | Programa: lo común, el escritorio, el menú, el calendario y Ajustes |
+| 1 | Programa: lo común otra vez, y Hoy, Horario, Tareas, Pendientes, Notas y Archivos |
+| 2 y 3 | Letras normal y negrita |
+| 4 | Pasos de las animaciones |
+| 5 | Los datos de fábrica |
+| 6 | Menú, letras del teclado y valores para encender la pantalla |
+| 7 en adelante | Nueve páginas por fondo |
 
-Los números son provisionales: en la calculadora los decide el sistema.
+En la calculadora van hacia abajo desde la que decida el sistema.
+
+El Z80 solo ve una página de programa a la vez. Por eso lo que todos usan (dibujar, leer el teclado, la hora, los datos) está repetido en las dos, en el mismo lugar: al cambiar de página, el programa sigue corriendo como si nada. En `brisa.asm`, `seccion comun`, `seccion 0` y `seccion 1` dicen a dónde va cada parte, y `ensamblador.js` se detiene si una usa algo que está en la otra.
+
+## Velocidad
+
+Casi todo el tiempo se va en mandar puntos a la pantalla, de uno en uno. Las rutinas que lo hacen (`caja`, `linea` y `letra`) están desenrolladas y guardan los colores en registros. `linea` lee la imagen con el puntero de la pila, dos puntos por instrucción; se puede porque las interrupciones están apagadas.
+
+| En el emulador, a 15 MHz | 1.4.2 | 1.5.0 |
+|---|---|---|
+| Abrir Horario | 0,50 s | 0,29 s |
+| Abrir Tareas | 0,71 s | 0,39 s |
+| Cerrar una ventana | 0,57 a 0,60 s | 0,39 a 0,41 s |
+| Mostrar una letra | 0,03 s | 0,02 s |
 
 ## Límites
 

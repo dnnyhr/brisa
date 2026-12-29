@@ -5,7 +5,7 @@ const SOLAS = {nop: [0], di: [0xF3], ei: [0xFB], halt: [0x76], ret: [0xC9], ldir
 const en = (tabla, x) => Object.hasOwn(tabla, x);
 const de = (tabla, x) => { if (!en(tabla, x)) throw Error(`no conozco "${x}"`); return tabla[x]; };
 
-// Expresiones: números (también 1Fh), nombres, $, + - * / & y paréntesis
+// Expresiones: números (también 1Fh), nombres, $, + - * / & y paréntesis; ^nombre es la dirección de algo que está en otra página
 function calcular(texto, valorDe, pc) {
   const partes = texto.match(/[0-9][0-9A-Fa-f]*h\b|\d+|[A-Za-z_]\w*|\S/g) ?? []; let i = 0;
   const atomo = () => {
@@ -14,6 +14,7 @@ function calcular(texto, valorDe, pc) {
     if (t === "(") { const v = y(); if (partes[i++] !== ")") throw Error("falta cerrar un paréntesis"); return v; }
     if (t === "-") return -atomo();
     if (t === "$") return pc;
+    if (t === "^") return valorDe(partes[i++], true);
     if (/^[0-9][0-9A-Fa-f]*h$/.test(t)) return parseInt(t, 16);
     if (/^\d+$/.test(t)) return +t;
     if (/^[A-Za-z_]/.test(t)) return valorDe(t);
@@ -25,9 +26,17 @@ function calcular(texto, valorDe, pc) {
   const v = y(); if (i < partes.length) throw Error(`sobra "${partes[i]}"`); return v;
 }
 
+// Un programa puede ir en varias páginas: "seccion comun" va en todas, desde el origen, y "seccion n" sigue después de ella en la página n.
+// Antes de cambiar de sección, el código debe haber terminado. Lo común no puede usar lo de una página, ni una página lo de otra, salvo que lo pida con ^
 export function ensamblar(texto, origen, simbolos) {
-  const sim = new Map(Object.entries(simbolos)), lineas = [];
-  texto.split("\n").forEach((cruda, n) => {
+  const sim = new Map(Object.entries(simbolos)), donde = new Map(), lineas = [];
+  // "repite n" ... "fin" escribe ese trozo n veces; # es el número de vez, para que cada una tenga sus etiquetas
+  const crudas = texto.split("\n").map((l, n) => [l, n]);
+  for (let i; (i = crudas.findIndex(([l]) => /^(\w+:)?\s+repite\s+\d+/.test(l))) >= 0;) {
+    const f = crudas.findIndex(([l], k) => k > i && /^\s+fin\b/.test(l)); if (f < 0) throw Error(`línea ${crudas[i][1] + 1}: falta "fin"`);
+    const cuerpo = crudas.slice(i + 1, f), [, etiqueta = "", veces] = /^(\w+:)?\s+repite\s+(\d+)/.exec(crudas[i][0]); crudas.splice(i, f - i + 1, [etiqueta, crudas[i][1]], ...Array.from({length: +veces}, (_, k) => cuerpo.map(([l, n]) => [l.replaceAll("#", k), n])).flat());
+  }
+  crudas.forEach(([cruda, n]) => {
     let s = cruda.split(";")[0].trimEnd(), m;
     if ((m = /^(\w+)\s*equ\s+(.+)$/.exec(s))) { lineas.push([n + 1, "equ", m[1], m[2]]); return; }
     if ((m = /^(\w+):\s*(.*)$/.exec(s))) { lineas.push([n + 1, "etiqueta", m[1]]); s = m[2]; }
@@ -35,8 +44,11 @@ export function ensamblar(texto, origen, simbolos) {
     const k = s.search(/\s/), op = (k < 0 ? s : s.slice(0, k)).toLowerCase(), resto = k < 0 ? "" : s.slice(k).trim();
     lineas.push([n + 1, "op", op, resto ? resto.split(",").map(a => a.trim()) : []]);
   });
-  let pc, final;
-  const v = e => calcular(e, nombre => { if (sim.has(nombre)) return sim.get(nombre); if (final) throw Error(`falta definir "${nombre}"`); return 0; }, pc);
+  let pc, final, seccion;
+  const v = e => calcular(e, (nombre, lejos) => {
+    const s = donde.get(nombre); if (final && !lejos && s !== undefined && s !== "comun" && s !== seccion) throw Error(`"${nombre}" está en la página ${s}`);
+    if (sim.has(nombre)) return sim.get(nombre); if (final) throw Error(`falta definir "${nombre}"`); return 0;
+  }, pc);
   const b = e => [v(e) & 255], w = e => { const x = v(e); return [x & 255, x >> 8 & 255]; };
   const dentro = x => x.startsWith("(") && x.endsWith(")");
   function codificar(op, a) {
@@ -64,6 +76,7 @@ export function ensamblar(texto, origen, simbolos) {
     const giros = {rl: 0x10, rr: 0x18, sla: 0x20, srl: 0x38};
     if (en(giros, op)) return [0xCB, giros[op] | de(R8, low[0])];
     if (op === "bit") return [0xCB, 0x40 | v(a[0]) << 3 | de(R8, low[1])];
+    if (op === "exx") return [0xD9];
     if (op === "add" && low[0] === "hl") return [9 | de(R16, low[1]) << 4];
     if (op === "sbc" && low[0] === "hl") return [0xED, 0x42 | de(R16, low[1]) << 4];
     if (en(ALU, op)) { const x = a.at(-1); return en(R8, x.toLowerCase()) ? [0x80 | ALU[op] << 3 | R8[x.toLowerCase()]] : [0xC6 | ALU[op] << 3, ...b(x)]; }
@@ -72,23 +85,28 @@ export function ensamblar(texto, origen, simbolos) {
       if (en(R8, d) && en(R8, s) && !(d === "(hl)" && s === "(hl)")) return [0x40 | R8[d] << 3 | R8[s]];
       if (d === "a" && (s === "(bc)" || s === "(de)")) return [s === "(bc)" ? 0x0A : 0x1A];
       if (s === "a" && (d === "(bc)" || d === "(de)")) return [d === "(bc)" ? 0x02 : 0x12];
-      if (dentro(d)) return d === "(hl)" ? [0x36, ...b(a[1])] : [...de({a: [0x32], hl: [0x22], de: [0xED, 0x53], bc: [0xED, 0x43]}, s), ...w(a[0].slice(1, -1))];
-      if (dentro(s)) return [...de({a: [0x3A], hl: [0x2A], de: [0xED, 0x5B], bc: [0xED, 0x4B]}, d), ...w(a[1].slice(1, -1))];
+      if (d === "sp" && s === "hl") return [0xF9];
+      if (dentro(d)) return d === "(hl)" ? [0x36, ...b(a[1])] : [...de({a: [0x32], hl: [0x22], de: [0xED, 0x53], bc: [0xED, 0x43], sp: [0xED, 0x73]}, s), ...w(a[0].slice(1, -1))];
+      if (dentro(s)) return [...de({a: [0x3A], hl: [0x2A], de: [0xED, 0x5B], bc: [0xED, 0x4B], sp: [0xED, 0x7B]}, d), ...w(a[1].slice(1, -1))];
       if (en(R16, d)) return [1 | R16[d] << 4, ...w(a[1])];
       return [6 | de(R8, d) << 3, ...b(a[1])];
     }
     throw Error(`no conozco la instrucción "${op}"`);
   }
-  let salida;
+  let salidas = {}, ultima = true;
   for (final of [false, false, true]) {
-    salida = []; pc = origen; const vistas = new Set();
+    const fin = origen + (salidas.comun?.length ?? 0), pcs = {}; salidas = {comun: []}; seccion = "comun"; pc = origen; const vistas = new Set();
     for (const [n, clase, x, y] of lineas) {
+      const salida = salidas[seccion];
       try {
-        if (clase === "equ") sim.set(x, v(y));
-        else if (clase === "etiqueta") { if (vistas.has(x)) throw Error("etiqueta repetida"); vistas.add(x); sim.set(x, pc); }
+        if (clase === "op" && x !== "seccion") ultima = !/^(ret|jp|jr)$/.test(x) || y.length > (x === "ret" ? 0 : 1) ? /^(db|dw|align)$/.test(x) : true;
+        if (x === "seccion") { if (!ultima) throw Error("lo anterior no termina aquí: seguiría en otra página"); pcs[seccion] = pc; seccion = y[0]; salidas[seccion] ??= []; pc = pcs[seccion] ?? (seccion === "cabeza" ? origen - 128 : fin); }
+        else if (clase === "equ") sim.set(x, v(y));
+        else if (clase === "etiqueta") { if (vistas.has(x)) throw Error("etiqueta repetida"); vistas.add(x); sim.set(x, pc); donde.set(x, seccion); }
         else { const c = codificar(x, y); for (const i of c) salida.push(i); pc += c.length; }
       } catch (e) { throw Error(`línea ${n}: ${x} ${y ?? ""} → ${e.message}`); }
     }
   }
-  return {codigo: Uint8Array.from(salida), simbolos: Object.fromEntries(sim)};
+  const {comun, ...otras} = salidas;
+  return {codigo: Uint8Array.from(comun), secciones: Object.fromEntries(Object.entries(otras).map(([k, s]) => [k, Uint8Array.from(s)])), simbolos: Object.fromEntries(sim)};
 }

@@ -22,6 +22,10 @@ Con la 1.4.2 se repitieron en la calculadora y ya no pasan. De las teclas de la 
 
 Los emuladores ahora imitan las líneas lentas y los rebotes: con el programa anterior, las pruebas fallan igual que la calculadora.
 
+## Lo que falta probar ahí de la 1.5.0
+
+El programa ahora ocupa dos páginas y las rutinas que dibujan son otras, más rápidas. En los emuladores, más de once mil pantallas salieron idénticas a las de la 1.4.2, sin contar el texto nuevo de la clase. Falta ver en la calculadora que la pantalla aguante ese ritmo y que el cambio de página funcione igual.
+
 ## Lo que se comprobó en emuladores
 
 En dos emuladores (el propio y el núcleo de [Wabbitemu](https://github.com/sputt/wabbitemu)), con la aplicación ya firmada:
@@ -37,7 +41,7 @@ Ninguno de los dos lleva el sistema de Texas Instruments: las llamadas que Brisa
 
 | Qué | Cómo |
 |---|---|
-| Páginas de Flash | La primera lleva el encabezado y el programa; las demás, letras e imágenes. En la memoria van hacia abajo, y Brisa averigua al abrir dónde quedó. |
+| Páginas de Flash | La primera lleva el encabezado, y ella y la segunda, el programa; las demás, letras e imágenes. En la memoria van hacia abajo, y Brisa averigua al abrir dónde quedó. |
 | Tamaño | Unos 390 KB con los dos fondos incluidos. Tu foto va aparte, en unos 137 KB del archivo. |
 | RAM | E8C0h a F33Bh, y tus datos justo antes (cerca de 1 KB), en la zona libre entre `FPS` y `OPS`. Si no hay sitio, avisa con el error de memoria del sistema y no empieza. |
 | Lo que recuerda | Las tareas marcadas, el fondo y los ajustes van en la variable `BrisaAju`. Si está archivada, no la toca. |

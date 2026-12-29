@@ -12,7 +12,7 @@ export class Calc {
     this.p6 = codePage & 127; this.p7 = 0x81; this.pe = codePage >> 7; this.pf = 0; this.p20 = 0; this.p3 = 0x0B; this.pg = 0x20; this.variables = {}; this.simbolos = [];
     this.libre = 0x30 << 14; this.bateria = 4; this.apagada = false; this.ei = false;  // sitio libre en la Flash, carga de 0 a 4, y si hay interrupciones
     this.t = 0; this.keys = new Set(); this.group = 255; this.baja = new Array(8).fill(0); this.done = null;
-    this.a = this.f = this.b = this.c = this.d = this.e = this.h = this.l = 0; this.pc = 0x4000; this.sp = 0xFFF0;
+    this.a = this.f = this.b = this.c = this.d = this.e = this.h = this.l = 0; this.pc = 0x4000; this.sp = 0xFFF0; this.otros = [0, 0, 0, 0, 0, 0];
     this.lcd = new Uint16Array(320 * 240); this.dormida = 0; this.reg = {3: 0x1038, 7: 0x133, 0x10: 0x1190, 0x50: 0, 0x51: 239, 0x52: 0, 0x53: 319}; this.idx = 0; this.hi = null; this.hiC = null;
     this.row = this.col = 0; this.pixels = 0; this.map();
     this.ram[1].set([0x20, 0xAD, 0, 0, 0x84, 0xFB], 0x1E05);  // RAM libre de AD20h a FB84h, como en una calculadora casi vacía
@@ -31,7 +31,7 @@ export class Calc {
     if (p === 0x10) this.idx = (this.idx << 8 | v) & 0xFFFF, this.hi = null;
     else if (p === 0x11) { if (this.hi === null) this.hi = v; else { this.lcdWrite(this.idx & 255, this.hi << 8 | v); this.hi = null; } }
     else if (p === 1) { const v0 = this.lineas(); for (let i = 0; i < 8; i++) if (!(v0 >> i & 1)) this.baja[i] = this.t + SUBE; this.group = v === 255 ? 255 : this.group & v; }
-    else if (p === 6) { this.p6 = v; this.map(); } else if (p === 7) { this.p7 = v; this.map(); }
+    else if (p === 6) { this.p6 = v; this.map(); } else if (p === 7) { this.p7 = v; this.map(); } else if (p === 0x0E) { this.pe = v; this.map(); }
     else if (p === 0x0F) { this.pf = v; this.map(); } else if (p === 3) this.p3 = v; else if (p === 0x3A) this.pg = v; else if (p === 0x20) this.p20 = v;
     else throw Error("puerto " + p.toString(16));
   }
@@ -120,6 +120,7 @@ export class Calc {
   step() {
     if (this.pc === 0x59) { const v = this.pop(); this.trampa = [this.sp, this.rr(2)]; this.push(0x5C5C); this.pc = v; return; }  // APP_PUSH_ERRORH: a dónde seguir si el sistema da un error
     if (this.pc === 0x5C) { const v = this.pop(); if (this.pop() !== 0x5C5C) throw Error("la pila cambió entre APP_PUSH_ERRORH y APP_POP_ERRORH"); this.trampa = null; this.pc = v; return; }
+    if (this.sp < 0xC000 && this.ei) throw Error("usa la pila para leer con las interrupciones encendidas");
     if (this.ei && (this.p7 !== 0x81 || this.pf & 1)) throw Error("interrupciones con la memoria cambiada en " + this.pc.toString(16));
     const o = this.n(), y = o >> 3 & 7, z = o & 7, p = y >> 1;
     if (o >= 0x40 && o < 0x80) { if (o === 0x76) { if (!this.ei || this.p3 !== 1 || this.reg[7] || this.reg[0x10] !== 0x7F1 || this.pg & 0x20 || this.p20) throw Error("se detiene sin estar apagada"); this.apagada = true; return; } this.s(y, this.g(z)); this.t += y === 6 || z === 6 ? 7 : 4; return; }
@@ -158,6 +159,8 @@ export class Calc {
       case 0xDB: this.a = this.in(this.n()); this.t += 11; return;
       case 0xE9: this.pc = this.h << 8 | this.l; this.t += 4; return;
       case 0xEB: [this.d, this.e, this.h, this.l] = [this.h, this.l, this.d, this.e]; this.t += 4; return;
+      case 0xF9: this.sp = this.rr(2); this.t += 6; return;
+      case 0xD9: { const v = [this.b, this.c, this.d, this.e, this.h, this.l]; [this.b, this.c, this.d, this.e, this.h, this.l] = this.otros; this.otros = v; this.t += 4; return; }  // exx
       case 0x37: this.f |= 1; this.t += 4; return;
       case 0x3F: this.f ^= 1; this.t += 4; return;
       case 0xF3: case 0xFB: this.ei = o === 0xFB; this.t += 4; return;
@@ -175,6 +178,7 @@ export class Calc {
       }
       case 0xED: {
         const q = this.n();
+        if ((q & 0xC7) === 0x41) { this.out(this.c, this.g(q >> 3 & 7)); this.t += 12; return; }  // out (c),r
         if (q === 0xB0) {
           let n = this.rr(0) || 65536, a = this.rr(2), d = this.rr(1); this.t += 21 * n - 5;
           while (n--) this.wr(d++, this.rd(a++));

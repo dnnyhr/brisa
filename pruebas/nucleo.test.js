@@ -23,6 +23,10 @@ test("el ensamblador produce los bytes del Z80 y rechaza lo que no conoce", () =
   const bytes = t => [...ensamblar(t, 0x4000, {}).codigo];
   assert.deepEqual(bytes("uno: ld hl,uno+2\n ld (hl),0Ah\n jr uno\n ld bc,(1234h)\n sbc hl,de"), [0x21, 0x02, 0x40, 0x36, 0x0A, 0x18, 0xF9, 0xED, 0x4B, 0x34, 0x12, 0xED, 0x52]);
   assert.throws(() => bytes(" otir"), /línea 1/); assert.throws(() => bytes(" ld a,nada"), /falta definir/); assert.throws(() => bytes("a1: nop\na1: nop"), /repetida/);
+  assert.deepEqual(bytes(" repite 2\nb#: out (c),d\n djnz b#\n fin\n exx"), [0xED, 0x51, 0x10, 0xFC, 0xED, 0x51, 0x10, 0xFC, 0xD9]);
+  const dos = " seccion comun\nuno: ld hl,^dos\n ret\n seccion 0\ncero: jp uno\n seccion 1\n nop\ndos: jp uno", {codigo, secciones} = ensamblar(dos, 0x4080, {});
+  assert.deepEqual([[...codigo], [...secciones[0]], [...secciones[1]]], [[0x21, 0x85, 0x40, 0xC9], [0xC3, 0x80, 0x40], [0, 0xC3, 0x80, 0x40]]);
+  assert.throws(() => bytes(dos.replace("^dos", "dos")), /está en la página 1/); assert.throws(() => bytes(dos.replace("jp uno\n seccion 1", "jp dos\n seccion 1")), /está en la página 1/); assert.throws(() => bytes(dos.replace("ret\n", "nop\n")), /no termina/);
 });
 
 // Una Brisa sin datos que recibe los de la persona debe verse igual que una armada con ellos
@@ -121,7 +125,7 @@ test("cabe el máximo de todo", () => {
   const d = vacio(), dias = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"]; d.nombre = "Maximiliano";
   dias.forEach((dia, k) => { for (let i = 0; i < 7; i++) d.horario.push({dia, inicio: `${10 + i}:00`, fin: `${10 + i}:50`, materia: `Materia ${k}${i}`, salon: `S-${k}${i}`}); });
   for (let i = 0; i < 20; i++) { d.tareas.push({texto: `Tarea con nombre largo ${i}`, fecha: "2027-01-01"}); d.pendientes.push({tipo: `Tipo ${i}`, detalle: `Descripción de algo ${i}`, fecha: "2027-01-01"}); d.notas.push({texto: "i".repeat(999)}); }
-  const {limpio, errores} = revisar(d, arte); assert.deepEqual(errores, []); const r = armar(limpio, {programa, arte}); assert.ok(r.bytes <= 16384 && r.bloque.length <= 0x3000, `${r.bytes} ${r.bloque.length}`);
+  const {limpio, errores} = revisar(d, arte); assert.deepEqual(errores, []); const r = armar(limpio, {programa, arte}); assert.ok(r.bytes.every(n => n <= 16384) && r.bloque.length <= 0x3000, `${r.bytes} ${r.bloque.length}`);
 });
 
 test("el ejemplo es válido y la app sin conexión guarda todos los archivos", () => {

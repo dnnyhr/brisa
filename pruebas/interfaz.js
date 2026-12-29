@@ -10,7 +10,7 @@ const escribe = (e, v) => { e.focus(); e.value = v; e.dispatchEvent(new Event("i
 const seccion = async t => { $$("nav button").find(b => b.textContent === t).click(); await espera(60); };
 const guardado = async () => { await brisa.guardarYa(); const r = globalThis.webkit?.messageHandlers?.brisa ? (await webkit.messageHandlers.brisa.postMessage({accion: "leer"})).actual : localStorage.getItem("brisa"); return JSON.parse(r); };
 const suelta = (campo, archivo) => { const d = new DataTransfer(); d.items.add(archivo); campo.files = d.files; campo.dispatchEvent(new Event("change", {bubbles: true})); };
-const manana = new Date(Date.now() + 864e5 * 3).toISOString().slice(0, 10);
+const manana = new Date(Date.now() + 864e5 * 3 - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 
 await hasta(() => $("nav button") && $(".calculadora strong"), "que abra el editor");
 await caso("seis secciones y vista previa encendida", async () => { ver($$("nav button").length === 6, "secciones"); await espera(300); const p = $("#pantalla").getContext("2d").getImageData(0, 0, 320, 240).data; ver(new Set(p).size > 60, "pantalla dibujada"); });

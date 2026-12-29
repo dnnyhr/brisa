@@ -8,12 +8,14 @@
 > **Brisa ya corre en una TI-84 Plus C Silver Edition real.** El editor todavía no la instala: el archivo para la calculadora está en [Releases](https://github.com/dnnyhr/brisa/releases/latest), y abajo se explica [cómo ponerlo](#instalar-en-la-calculadora). Después, el botón «Enviar a la calculadora» le lleva tus datos.
 >
 > La 1.4.2 ya se probó ahí: las ventanas abren y cierran limpias con las teclas de la barra, cada toque escribe una sola letra, las notas se guardan y al encenderla vuelve directo a Brisa. Lo que todavía falta comprobar está en [docs/calculadora.md](docs/calculadora.md).
+>
+> Este código ya es la 1.5.0: abre y cierra las ventanas más rápido y dice cuánto le queda a la clase. Por ahora solo se ha probado en emuladores, por eso en Releases sigue la 1.4.2.
 
 ## Qué hace
 
 | | |
 |---|---|
-| ![Escritorio](docs/escritorio.png) | **Escritorio.** Reloj con segundero, tu clase de ahora o la próxima, y lo que tienes pendiente con los días que faltan. |
+| ![Escritorio](docs/escritorio.png) | **Escritorio.** Reloj con segundero, tu clase de ahora con los minutos que le quedan, o la próxima, y lo que tienes pendiente con los días que faltan. |
 | ![Horario](docs/horario.png) | **Horario.** Abre en el día de hoy y recorre la semana. |
 | ![Tareas](docs/tareas.png) | **Tareas.** ENTER las marca como hechas, y el editor se entera. |
 | ![Pendientes](docs/pendientes.png) | **Pendientes.** Pruebas, expos, trabajos, eventos o el tipo que escribas, con su descripción y los días que faltan. |
