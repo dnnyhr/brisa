@@ -7294,21 +7294,34 @@ su2:    add hl,de
 su3:    djnz su3
         in a,(1)
         ld (kini),a
-        ld de,0C01h             ; del reposo al nivel 0, poco a poco
-su4:    call rampa
-        inc e
-        ld a,e
-        cp 16
-        jr nz,su4
+        ld de,1801h             ; del reposo al nivel 0, poco a poco
+        ld bc,16                ; hasta 15
+        ld h,1
+        call rampa
+        ld b,27                 ; el ultimo pulso ya mide lo que los del sonido: si no, se oye un golpe
+su4:    djnz su4
         pop de
         ld e,0
         ld bc,0
-        jp cola4
-; 12 pulsos con el cable suelto e de cada 52 partes
-rampa:  ld d,12
-ra1:    ld a,3
+        xor a
         out (0),a
-        ld a,52
+        repite 11
+        nop
+        fin
+        jp cola4
+; Pulsos con el cable suelto e de cada 52 partes, 24 de cada ancho, sumando h hasta llegar a c. Vuelve con el cable abajo.
+; Las cuentas se hacen con el cable abajo, para que todos los pulsos del mismo ancho duren igual
+rampa:  ld a,3
+        out (0),a
+        dec d
+        jr nz,ra1
+        ld d,24
+        ld a,e
+        add a,h
+        ld e,a
+        cp c
+        ret z
+ra1:    ld a,52
         sub e
         ld b,a
 ra2:    djnz ra2
@@ -7316,9 +7329,7 @@ ra2:    djnz ra2
         out (0),a
         ld b,e
 ra3:    djnz ra3
-        dec d
-        jr nz,ra1
-        ret
+        jr rampa
 hojaS:  ld a,(spag)             ; pone su pagina y hasta donde llega en ella
         ld b,a
         call pagina
@@ -7484,12 +7495,17 @@ cola4:  ld a,(de)
         out (0),a
         jp (hl)
 cortaS: call baja
+        xor a
         ld (tec),a              ; y la tecla que lo corto cuenta
         dec a
         ld (tecn),a
         ret
-callaS:
-baja:   ld a,b                  ; de donde este al reposo: b/8 + b/32 + b/64 + 15
+callaS: repite 16               ; que el ultimo pulso mida lo que los demas
+        nop
+        fin
+baja:   ld a,3
+        out (0),a
+        ld a,b                  ; de donde este al reposo: b/8 + b/32 + b/64 + 15
         srl a
         srl a
         srl a
@@ -7502,10 +7518,13 @@ baja:   ld a,b                  ; de donde este al reposo: b/8 + b/32 + b/64 + 1
         add a,c
         add a,15
         ld e,a
-bj1:    call rampa
-        dec e
-        jr nz,bj1
-        ld a,3
-        out (0),a
-        xor a
-        ret
+        ld d,24
+        ld h,255
+        ld c,0
+        ld a,41                 ; las cuentas ya gastaron parte de este pulso
+        sub e
+        jr nc,bj1
+        ld a,1
+bj1:    inc a
+        ld b,a
+        jp ra2
