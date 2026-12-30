@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import tempfile
 
-import imagenes as im
+import objetos as ob
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "web", "marca")
@@ -148,19 +148,10 @@ def landscape():
                grass(0, 1600, lambda x: 1004 + 6 * math.sin(x / 60), 62, 7, ("#a5ee35", "#7ad425", "#4fb81a", "#2c8f16", "#15701a")), "".join(bubble(*b) for b in ((585, 150, 30), (1500, 330, 44), (1392, 560, 20), (930, 330, 15), (70, 700, 24)))))
 
 
-# Los mismos iconos redondos de la calculadora, y uno nuevo para el editor
-EXTRA = {"fondos": (("#c4fff2", "#22b3a0", "#0a6b64"),
-                    '<rect x="-5" y="-4" width="10" height="8.200" rx="1.300" fill="#fff"/><circle cx="-2.200" cy="-1.500" r="1.100" fill="#f0a51c"/><path d="M-4 3.200L-.8-.2 1 1.600 2.400.2 4 2V2.500a.7.7 0 0 1-.7.7Z" fill="#0a7a70"/>')}
-
-
-def orbs():
-    out = {}
-    for kind in ("horario", "tareas", "notas", "pendientes", "archivos", "ajustes", "hoy", "chat"):
-        out[kind] = '<defs>%s</defs>' % im.orb_defs() + im.DEFS % "" + im.orb(kind, 10, 10, 1.1)
-    for kind, (c, mark) in EXTRA.items():
-        out[kind] = (im.DEFS % "" + '<defs><radialGradient id="o" cx=".5" cy=".9" r=".95"><stop offset="0" stop-color="%s"/><stop offset=".5" stop-color="%s"/><stop offset="1" stop-color="%s"/></radialGradient></defs>' % c
-                     + '<g transform="translate(10 10) scale(1.1)"><circle r="8.6" fill="url(#o)"/><ellipse cy="-4.3" rx="6" ry="3.6" fill="url(#gloss)"/>%s</g>' % mark)
-    return {"orbe-" + k: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="40" height="40">%s</svg>' % v for k, v in out.items()}
+# Los mismos iconos de la calculadora, para el editor
+def icons():
+    kinds = ("horario", "tareas", "notas", "pendientes", "archivos", "ajustes", "hoy", "apps", "fondos")
+    return {"icono-" + k: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-25 -25 50 50" width="50" height="50"><defs>%s</defs>%s</svg>' % (ob.DEFS, ob.dibujo(k)) for k in kinds}
 
 
 def png(source, target, w, h):
@@ -171,7 +162,7 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     pieces = {"gota": svg(100, 105, drop()), "nombre": svg(224, 90, word(), "0 -9 224 90"),
               "logo": svg(340, 105, drop() + '<g transform="translate(108 18)">%s</g>' % word()),
-              "logo-claro": svg(340, 105, drop() + '<g transform="translate(108 18)">%s</g>' % word(True)), "icono": icon(), "paisaje": landscape(), **orbs()}
+              "logo-claro": svg(340, 105, drop() + '<g transform="translate(108 18)">%s</g>' % word(True)), "icono": icon(), "paisaje": landscape(), **icons()}
     for name, body in pieces.items():
         with open(os.path.join(OUT, name + ".svg"), "w", encoding="utf-8") as f:
             f.write(body + "\n")

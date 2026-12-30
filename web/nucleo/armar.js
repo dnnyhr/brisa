@@ -9,7 +9,7 @@ const BASE = 0xDA;  // solo para el emulador: en la calculadora la decide el sis
 const NOTA = 0xE8C0, FILAB = 0xECC0, PALF = 0xEE00, RAM = 0xF000, GUARDADO = 0xF240, FTAB = 0xF260, FNOM = 0xF2A0, NTAB = 0xF2C0, NLIS = 0xF300, RENG = 0xF318, RENA = 0xF32A, FIN = 0xF33C, FOTO = 0x80;
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const VARS = ("sel fpag pal miant rx ry rw rh cy cn tx ty lim est _1 _2 _3 dibus gp bg bp hd it fy e1 e2 e3 dia ds hr mi ahora dm ms pj pp pn tn tp eh ep ed gro dx dy ax ay " +
-  "ln tope lfn lch mn viva tec ritmo cuadro sg sgv mcol borra bx by bs bo bn fila mpag mptr by0 by1 by2 by3 base vel quieto dhay dmar hayf fid fnid idfo ntem nfil tpag fch fof fcn fde dfps dpag ddir ddes dlar idtar idfon pnom pdia ptar pexa app enapp sig salta rapido condel bat an cald cdi cmes ccol nmod ncas nn nlp nlen nfin ncur ntop notop nmay ncam ncon nren nrl nde nha nfi nx np ndel tecn nrep nsue ra rb rs re gent gres psp fres falta fpf buf").split(" ");
+  "ln tope lfn lch mn viva tec ritmo cuadro sg sgv mcol borra bx by bs bo bn fila mpag mptr by0 by1 by2 by3 base vel quieto dhay dmar hayf fid fnid idfo ntem nfil tpag fch fof fcn fde dfps dpag ddir ddes dlar idtar idfon pnom pdia ptar pexa app enapp sig salta rapido condel napp axx ayy aik bat an cald cdi cmes ccol nmod ncas nn nlp nlen nfin ncur ntop notop nmay ncam ncon nren nrl nde nha nfi nx np ndel tecn nrep nsue ra rb rs re gent gres psp fres falta fpf buf").split(" ");
 const GTOTAL = 10 + TOPES.tareas, DIA0 = Date.UTC(1997, 0, 1), minutos = h => +h.slice(0, 2) * 60 + +h.slice(3), corto = f => `${+f.slice(8)} ${MESES[+f.slice(5, 7) - 1].slice(0, 3)}`;
 const c565 = s => { const n = parseInt(s.slice(1).replace(/^(.)(.)(.)$/, "$1$1$2$2$3$3"), 16); return Math.round((n >> 16) * 31 / 255) << 11 | Math.round((n >> 8 & 255) * 63 / 255) << 5 | Math.round((n & 255) * 31 / 255); };
 // Huella de 16 bits, nunca cero: dice si lo que recuerda la calculadora sigue siendo de estos datos
@@ -42,12 +42,12 @@ export function empacar(limpio, {arte, fondo = "Paisaje"}) {
 }
 
 // La foto de fondo, en 19 AppVars archivadas: 18 trozos de hasta 8 KB y una con la paleta y el nombre, que se envía al final.
-//   marca "BG" (era "BF" con la barra anterior, que va dibujada en la foto), número, huella de la foto · puntos, o paleta (512), huella del nombre y nombre
+//   marca "BH" (cambia cuando cambian los iconos, que van dibujados en la foto; antes, "BF" y "BG"), número, huella de la foto · puntos, o paleta (512), huella del nombre y nombre
 export const FOTO_ENVIADA = "BrisaF";
 export function empacarFoto({nombre, paleta, paginas}, arte) {
   const id = huella([paleta, ...paginas.map(p => [...p])]), w = n => [n & 255, n >> 8 & 255], codigos = codificador(arte)(nombre).slice(0, 20);
   const partes = [...paginas.flatMap(p => [p.subarray(0, 8192), p.subarray(8192)]), [...paleta.map(v => v >> 8), ...paleta.map(v => v & 255), ...w(huella(nombre)), ...codigos, 255]];
-  return {id, trozos: partes.map((p, k) => ({nombre: FOTO_ENVIADA + String.fromCharCode(65 + k), datos: Uint8Array.from([0x42, 0x47, k, ...w(id), ...p])}))};
+  return {id, trozos: partes.map((p, k) => ({nombre: FOTO_ENVIADA + String.fromCharCode(65 + k), datos: Uint8Array.from([0x42, 0x48, k, ...w(id), ...p])}))};
 }
 
 // Las notas: cada una es una AppVar archivada, de BrisaNA a BrisaNT, y se escriben aquí o en la calculadora.
@@ -123,23 +123,24 @@ export function armar(limpio, {programa, arte, fondo = "Paisaje"}) {
   cola[1].push(`ANCHOS: db ${arte.fuentes[0].anchos.join(",")}`);
   // Tablas que no caben con el programa: van en la página del menú, que se ve desde 8000h
   const tablas = {LETRERO: TECLADO.flatMap(m => [...m].map(c => c === "·" ? 255 : indice(c === "Θ" ? "θ" : c))), VARIANTE: sigue, PANT: ENCENDER}, lugares = {}; let pie = [...arte.menu];
-  // Dibujos sueltos, 15 por fondo: página, lugar y ancho. Los de la foto van en orden dentro de sus páginas; los de los fondos se acomodan al final, en los huecos
-  const {NPAGS, PW, PH, TW, TH, TX, TY} = arte.simbolos, porHoja = 3, sueltos = [], [tx, ty, tw, tth] = arte.tiras[0], fichas = temas.length * 60;
-  tablas.DIBUJOS = [...new Array(fichas).fill(0), ...Array.from({length: 15}, (_, i) => i < 6 ? [NPAGS + Math.floor(i / porHoja), i % porHoja * PW * PH, PW] : i < 14 ? [NPAGS + 3, (i - 6) * TW * TH, TW] : [NPAGS + 2, 0, 0]).flatMap(([p, d, w]) => [FOTO + p, d & 255, 0x80 + (d >> 8), w])];
+  // Dibujos sueltos, DPF por fondo: seis iconos elegidos, los títulos y las tiras; página, lugar y ancho. Los de la foto van en orden dentro de sus páginas; los de los fondos se acomodan al final, en los huecos
+  const {NPAGS, PW, PH, TW, TH, TX, TY} = arte.simbolos, porHoja = 3, sueltos = [], [tx, ty, tw, tth] = arte.tiras[0], NT = arte.nTitulos, DPF = 7 + NT, fichas = temas.length * DPF * 4;
+  tablas.DIBUJOS = [...new Array(fichas).fill(0), ...Array.from({length: DPF}, (_, i) => i < 6 ? [NPAGS + Math.floor(i / porHoja), i % porHoja * PW * PH, PW] : i < 6 + NT ? [NPAGS + 3, (i - 6) * TW * TH, TW] : [NPAGS + 2, 0, 0]).flatMap(([p, d, w]) => [FOTO + p, d & 255, 0x80 + (d >> 8), w])]; tablas.JUEGOS = [0, 0, 0, 0];
   for (const [n, t] of Object.entries(tablas)) { lugares[n] = 0x8000 + pie.length; pie = pie.concat(t); } paginas[MENU] = Uint8Array.from(pie);
   palabras(1, "MODOS", ["abc", "ABC", "123"]); palabras(0, "INICIAL", [..."LMMJVSD"]); parte = "comun";
   temas.forEach((t, k) => {
-    const primera = FONDOS + (NPAGS + 1) * k, guarda = (i, datos, ancho) => sueltos.push({datos, ancho, ficha: lugares.DIBUJOS - 0x8000 + (15 * k + i) * 4});
-    t.paginas.slice(0, NPAGS).forEach((p, i) => { paginas[primera + i] = p; }); const tiras = paginas[primera + NPAGS] = t.paginas[NPAGS + 2]; paginas[MENU].set([primera + NPAGS, 0, 0x80, 0], lugares.DIBUJOS - 0x8000 + (15 * k + 14) * 4);
+    const primera = FONDOS + (NPAGS + 1) * k, guarda = (i, datos, ancho) => sueltos.push({datos, ancho, ficha: lugares.DIBUJOS - 0x8000 + (DPF * k + i) * 4});
+    t.paginas.slice(0, NPAGS).forEach((p, i) => { paginas[primera + i] = p; }); const tiras = paginas[primera + NPAGS] = t.paginas[NPAGS + 2]; paginas[MENU].set([primera + NPAGS, 0, 0x80, 0], lugares.DIBUJOS - 0x8000 + (DPF * k + DPF - 1) * 4);
     for (let i = 0; i < 6; i++) { const d = i % porHoja * PW * PH; guarda(i, t.paginas[NPAGS + Math.floor(i / porHoja)].subarray(d, d + PW * PH), PW); }
     // El título va encima de la primera tira: a la derecha, lo que es igual a ella no se guarda
-    for (let i = 0; i < 8; i++) {
-      const d = t.paginas[NPAGS + 3].subarray(i * TW * TH, (i + 1) * TW * TH), igual = x => { for (let y = 0; y < TH; y++) if (d[y * TW + x] !== tiras[(TY - ty + y) * tw + TX - tx + x]) return false; return true; };
+    for (let i = 0; i < NT; i++) {
+      const d = t.titulos.subarray(i * TW * TH, (i + 1) * TW * TH), igual = x => { for (let y = 0; y < TH; y++) if (d[y * TW + x] !== tiras[(TY - ty + y) * tw + TX - tx + x]) return false; return true; };
       let w = TW; while (w > 1 && igual(w - 1)) w--; guarda(6 + i, Uint8Array.from({length: w * TH}, (_, n) => d[Math.floor(n / w) * TW + n % w]), w);
     }
     filas.push(`        db ${primera},PAL_${k}/256\n        dw ${texto(t.nombre)}`);
     colores.push(`PAL_${k}: db ${t.paleta.map(v => v >> 8).join(",")}\n        db ${t.paleta.map(v => v & 255).join(",")}`);
   });
+  sueltos.push({datos: arte.apps, ancho: 0, ficha: lugares.JUEGOS - 0x8000});
   cola.comun.push("TEMAS:\n" + filas.join("\n")); cola[0].push(`IDFONDOS:\n        dw ${temas.map(t => huella(t.nombre)).join(",")}`);
   for (const p in textos) for (const [s, nombre] of textos[p]) cola[p].push(`${nombre}: db ${[...codigos(s), 255].join(",")}`);
   cola.comun.push(...colores);
@@ -148,7 +149,7 @@ export function armar(limpio, {programa, arte, fondo = "Paisaje"}) {
   Object.assign(ram, {gmag: GUARDADO, gtar: GUARDADO + 2, gtem: GUARDADO + 4, tema: GUARDADO + 6, burb: GUARDADO + 7, anim: GUARDADO + 8, auto: GUARDADO + 9, hechas: GUARDADO + PRIMERA_MARCA});
   if (ram.lbuf + 60 > GUARDADO) throw Error("Las variables de Brisa no caben en su lugar.");
   const {bloque, idTareas} = empacar(limpio, {arte, fondo}); paginas[DATOS] = bloque;
-  const {codigo, secciones, simbolos} = ensamblar([...lineas, ...Object.entries(cola).flatMap(([p, l]) => ["        seccion " + p, ...l])].join("\n"), 0x4080, {...arte.simbolos, ...ram, ...lugares, RAMI: NOTA, RAMF: FIN, NOTA, NMAX: TOPES.nota, NOTASM: TOPES.notas, NTAB, NLIS, RENG, RENA, FILAB, PALF, FTAB, FNOM, FOTO, GTOTAL, FORMATO, LETRAS, ANIMP: PASOS, DATOSP: DATOS, MENUP: MENU, NTEMAS: temas.length, MARCAG: MARCA_RECUERDO, IDLISTA: huella(temas.map(t => t.nombre))});
+  const {codigo, secciones, simbolos} = ensamblar([...lineas, ...Object.entries(cola).flatMap(([p, l]) => ["        seccion " + p, ...l])].join("\n"), 0x4080, {...arte.simbolos, ...ram, ...lugares, RAMI: NOTA, RAMF: FIN, NOTA, NMAX: TOPES.nota, NOTASM: TOPES.notas, NTAB, NLIS, RENG, RENA, FILAB, PALF, FTAB, FNOM, FOTO, GTOTAL, FORMATO, DPF, APAL: 0xE900, ALIS: 0xEB00, NAPPS: 40, LETRAS, ANIMP: PASOS, DATOSP: DATOS, MENUP: MENU, NTEMAS: temas.length, MARCAG: MARCA_RECUERDO, IDLISTA: huella(temas.map(t => t.nombre))});
   // La página 1 no lleva encabezado: el sistema solo debe ver una app
   const programas = [secciones.cabeza, new Uint8Array(128)].map((cabeza, p) => Uint8Array.from([...cabeza, ...codigo, ...secciones[p]])); programas.forEach((p, n) => { paginas[n] = p; });
   if (programas.some(p => p.length > PAGINA)) throw Error("El programa no cabe en sus páginas.");

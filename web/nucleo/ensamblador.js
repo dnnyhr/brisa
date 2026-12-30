@@ -59,7 +59,7 @@ export function ensamblar(texto, origen, simbolos) {
     if (en(SOLAS, op) && !a.length) return SOLAS[op];
     if (op === "ret") return [0xC0 | de(CC, low[0]) << 3];
     if (op === "rst") return [0xC7 | v(a[0])];
-    if (op === "push" || op === "pop") return [(op === "push" ? 0xC5 : 0xC1) | de(PP, low[0]) << 4];
+    if (op === "push" || op === "pop") return low[0] === "iy" ? [0xFD, op === "push" ? 0xE5 : 0xE1] : [(op === "push" ? 0xC5 : 0xC1) | de(PP, low[0]) << 4];
     if (op === "ex" && low.join() === "de,hl") return [0xEB];
     if (op === "inc" || op === "dec") { const d = op === "dec" ? 1 : 0; return en(R16, low[0]) ? [3 | R16[low[0]] << 4 | d << 3] : [4 | de(R8, low[0]) << 3 | d]; }
     if (op === "jp" || op === "call") {

@@ -71,7 +71,7 @@ let m = machine("2026-12-28T10:41:00"), c = m.c; const pristine = machine("2026-
 console.log(`       abrir Brisa: ${(open / 15e6).toFixed(2)} s`); save(c, "escritorio");
 for (const [k, want] of [["ArrowRight", 1], ["ArrowRight", 2], ["ArrowRight", 6], ["ArrowRight", 6], ["ArrowUp", 6], ["ArrowDown", 7], ["ArrowDown", 8], ["ArrowRight", 8], ["ArrowUp", 7], ["ArrowLeft", 5], ["ArrowRight", 7], ["ArrowUp", 6], ["ArrowLeft", 2], ["ArrowDown", 5], ["ArrowLeft", 4], ["ArrowLeft", 3], ["ArrowUp", 0], ["ArrowUp", 0], ["ArrowLeft", 0]]) { m.press(k); if (m.v("sel") !== want) check(k, false, m.v("sel")); }
 check("flechas del escritorio, y queda identico", m.v("sel") === 0 && eq());
-for (const k of ["Enter", "Escape"]) { m.press("Enter"); check(`Chat: aviso y vuelve con ${k}`, m.log.includes("Todavía no está lista") && (m.press(k), eq())); }
+for (const k of ["Enter", "Escape"]) { m.press("Enter"); check(`Apps sin ninguna: lo dice y vuelve con ${k}`, m.log.includes("No hay más apps") && (m.press(k), eq())); }
 m.press("ArrowRight"); console.log(`       abrir Hoy: ${m.press("Enter").toFixed(2)} s`); save(c, "hoy");
 m.t += 60; m.log = []; m.idle(); m.idle(); check("Hoy se pone al dia al cambiar el minuto", m.log.length > 5); m.t -= 60; for (let k = 0; k < 3; k++) m.idle();
 m.press("Escape"); m.press("ArrowRight"); console.log(`       abrir Horario: ${m.press("Enter").toFixed(2)} s`); save(c, "horario");
@@ -115,6 +115,34 @@ check("CLEAR en el escritorio sale y repone la memoria", c.done === 0x4027 && c.
   check("Menu: abre cada app igual que su icono, desde cualquier lugar", !wrong && eq(base), wrong);
   check("Menu: ningun texto se corta", !cuts.size, [...cuts].join(" | ")); check("la pila queda equilibrada", c.sp === 0xFFEE); console.log(`       abrir el menu: ${dt.toFixed(2)} s sin animacion`);
   m.press("m"); m.press("ArrowUp"); c.keys.add(TECLAS.Enter); c.run(1e6); c.keys.clear(); c.run(5e6); check("Menu: Salir sale y repone la memoria", c.done === 0x4027 && c.p7 === 0x81 && c.pf === 0 && c.p20 === 0 && c.sp === 0xFFF0);
+}
+
+// Apps: la lista del sistema, abrir una y volver a Brisa cuando termina
+{
+  const ISO = "2026-12-28T10:41:00", con = l => c => { conNotas(c); c.apps = ["Brisa", ...l]; }, bajas = c => c.lcd.slice();
+  const m = machine(ISO, 0, con(["Solitair", "PacMan", "Espa\u00b5ol"])), c = m.c, base = bajas(c), igual = b => c.lcd.every((v, i) => v === b[i]); m.press("Enter"); save(c, "apps");
+  check("Apps: muestra las instaladas menos Brisa, con su nombre", same(m.log, ["Flechas: elegir     ENTER: abrir", "Español", "PacMan", "Solitario"]), JSON.stringify(m.log)); const uno = bajas(c);
+  for (const k of ["ArrowLeft", "ArrowUp", "ArrowDown"]) m.press(k); check("Apps: no se sale de la lista", igual(uno) && m.v("hd") === 0);
+  m.press("ArrowRight"); m.press("ArrowRight"); m.press("ArrowRight"); check("Apps: las flechas llegan a la última", m.v("hd") === 2); save(c, "apps2"); m.press("ArrowLeft"); m.press("ArrowLeft"); check("Apps: moverse no deja rastro", igual(uno));
+  m.press("Escape"); check("Apps: al cerrar el escritorio queda idéntico", igual(base) && c.sp === 0xFFEE);
+  // Muchas apps: la vista baja y sube, y cada una sale una vez
+  const muchas = Array.from({length: 45}, (_, i) => `App${String.fromCharCode(65 + i / 26, 65 + i % 26)}`), g = machine(ISO, 0, con(muchas)); g.press("Enter"); const arriba = bajas(g.c), vistas = new Set(g.log);
+  for (let i = 0; i < 12; i++) { g.press("ArrowDown"); g.log.forEach(t => vistas.add(t)); } check("Apps: con muchas, baja hasta la última que cabe en la lista", g.v("hd") === 36 && muchas.slice(0, 40).every(t => vistas.has(t)) && !vistas.has(muchas[40]), g.v("hd"));
+  for (let i = 0; i < 12; i++) g.press("ArrowUp"); for (let i = 0; i < 4; i++) g.press("ArrowLeft"); check("Apps: y sube sin dejar rastro", g.v("hd") === 0 && g.c.lcd.every((v, i) => v === arriba[i]) && g.c.sp === 0xFFEE);
+  const h = machine(ISO, 0, con(["A", "B", "C", "D", "E", "F"])); h.press("Enter"); for (const k of ["ArrowRight", "ArrowRight", "ArrowRight", "ArrowDown"]) h.press(k); check("Apps: abajo lleva a la última si su fila está incompleta", h.v("hd") === 5);
+  const w = machine(ISO, 0, con(["WWWWWWWW", "\u0001\u00ffz"])); w.press("Enter"); check("Apps: un nombre muy ancho se recorta, y una letra desconocida es ?", w.log.some(t => /^W{4,7}$/.test(t)) && w.log.includes("??z"), JSON.stringify(w.log));
+  // Lo que haría el sistema: abre la elegida y, al terminar, llama al gancho, justo después de su marca (83h)
+  for (const [pasos, nombre] of [[1, "PacMan  "], [2, "Solitair"]]) {
+    const a = machine(ISO, 0, con(["PacMan", "Solitair", "Espa\u00b5ol"])), k = a.c, lee = (d, n) => String.fromCharCode(...Array.from({length: n}, (_, i) => k.rd(d + i))), mal = [];
+    a.press("Enter"); for (let i = 0; i < pasos; i++) a.press("ArrowRight"); k.keys.add(TECLAS.Enter); k.run(2e6); if (k.done !== null) mal.push("no espera a que suelten ENTER"); k.keys.clear(); k.run(8e6);
+    if (k.done !== 0x4C3C || lee(0x8511, 8) !== nombre) mal.push("abre " + lee(0x8511, 8)); if (k.p7 !== 0x81 || k.pf || k.p20 || !k.ei) mal.push("memoria"); if (!k.gancho || k.gancho[0] !== D.prog || k.rd(k.gancho[1]) !== 0x83) mal.push("gancho"); if (!k.variable(D.recuerdo)) mal.push("no guarda");
+    const flag = k.iy + 0x36, llama = (v, apaga) => { k.done = null; k.wr(k.iy + 1, apaga ? 16 : 0); k.a = v; k.sp = 0xFFE0; k.push(0x4000); k.p6 = D.prog & 127; k.pe = D.prog >> 7; k.map(); k.pc = k.gancho[1] + 1; let n = 0; while (k.done === null && !(k.sp === 0xFFE0) && ++n < 1e4) k.step(); return [k.done, k.a]; };
+    if (llama(0x58, false)[0] !== null || !(k.rd(flag) & 4)) mal.push("actúa antes de tiempo");
+    const [que, contexto] = llama(0, false); if (que !== 0x4033 || contexto !== 0x58 || lee(0x8511, 8) !== "Brisa   " || k.rd(flag) & 4) mal.push("no vuelve"); k.done = null; k.step(); if (k.sp !== 0xFFE0) mal.push("no regresa al sistema");
+    k.wr(flag, k.rd(flag) | 4); if (llama(0, true)[0] !== null || k.rd(flag) & 4) mal.push("vuelve aunque se esté apagando");
+    check(`Apps: ENTER abre ${nombre.trim()}, y al terminar pide volver a Brisa`, !mal.length, mal.join(", "));
+  }
+  check("Apps: ningún texto se corta", !cuts.size, [...cuts].join(" | "));
 }
 
 // Tareas

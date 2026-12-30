@@ -36,7 +36,15 @@ ARCHIVAR equ 4FBDh              ; _Arc_Unarc
 BATERIA equ 5509h               ; _GetBatteryLevel
 CONERR  equ 59h                 ; APP_PUSH_ERRORH: si el sistema da un error, sigue en HL
 SINERR  equ 5Ch                 ; APP_POP_ERRORH
-BANDON  equ 89F9h               ; bandera onInterrupt
+BANDON  equ 9                   ; bandera onInterrupt, desde iy
+MONITOR equ 1                   ; con el bit 4, el sistema se esta apagando
+GANCHOS equ 36h                 ; con el bit 2, hay un gancho de cambio de app
+APPSIG  equ 4C33h               ; _FindAppUp: la app que sigue en orden alfabetico a la que esta en OP1
+EJECUTA equ 4C3Ch               ; _ExecuteApp: abre la app cuyo nombre esta en ELEGIDA
+GANCHO  equ 5011h               ; _SetAppChangeHook
+CONTEXTO equ 4033h              ; _NewContext0
+ELEGIDA equ 8511h               ; progToEdit
+MENUACT equ 86A9h               ; menuCurrent
 REPOSO  equ 5                   ; minutos sin teclas para salir; despues el sistema se apaga solo
 
 inicio: jp ^empieza             ; el sistema entra aqui, en la primera pagina
@@ -306,7 +314,7 @@ menu:   ld a,3                  ; sigue el segundero, pero no las burbujas
         ld (viva),a
         xor a
         ld (mn),a
-        ld a,64                 ; paso 16: abrir
+        ld a,PANILLO*4-8        ; el paso que abre el menu
         call animb
         xor a
 me1:    push af
@@ -384,7 +392,7 @@ desmarca:
         jp nc,anillo
         call rectSel
         jp fondo
-quita:  ld a,68                 ; paso 17: cerrar
+quita:  ld a,PANILLO*4-4        ; y el que lo cierra
         jp animb
 opfila: ld (it),a               ; fila A del menu
         ld e,a
@@ -561,7 +569,7 @@ sm3:    ld a,c
         out (6),a
         ret
 PUERTAS: db 0
-        dw ^chat
+        dw ^apps
         db 1
         dw ^hoy
         db 1
@@ -583,10 +591,331 @@ fuera:  ld hl,^salir
 sm4:    xor a
         jr ve
         seccion 0
-chat:   call marco
-        @t NEG 20 60 "Todavía no está lista"
-        @t TXT 20 80 "Llega en la siguiente etapa."
+; ---------------------------------------------------------------- Apps: los juegos y lo demas que este instalado
+; ALIS = nombres de ocho letras, como los da el sistema; napp = cuantos; hd = el elegido; tope = el primero a la vista
+apps:   call marco
+        xor a
+        ld (hd),a
+        ld (tope),a
+        call buscaA
+        ld a,(napp)
+        or a
+        jr nz,ap0
+        @t NEG 18 40 "No hay más apps"
+        @t TXT 18 60 "Las que instales salen aquí."
         jp ab1
+ap0:    call deJ                ; sus colores, a la RAM
+        ex de,hl
+        ld de,APAL
+        ld bc,512
+        ldir
+        @t GRI 18 178 "Flechas: elegir     ENTER: abrir"
+ap1:    ld a,(tope)
+        ld b,8
+ap2:    ld hl,napp
+        cp (hl)
+        jr nc,ap3
+        push bc
+        push af
+        call celda
+        pop af
+        pop bc
+        inc a
+        djnz ap2
+ap3:    call espera
+        cp 5
+        jp z,cerrar
+        cp 6
+        jr z,ap9
+        jr nc,ap3
+        or a
+        jr z,ap3
+        ld e,a
+        ld d,0
+        ld hl,PASOA-1
+        add hl,de
+        ld b,(hl)
+        ld a,(hd)
+        ld c,a
+        add a,b
+        cp 128                  ; antes de la primera
+        jr nc,ap3
+        ld hl,napp
+        cp (hl)
+        jr c,ap4
+        ld a,b                  ; hacia abajo, si la ultima fila esta incompleta, va a la ultima app
+        cp 4
+        jr nz,ap3
+        ld a,(hl)
+        dec a
+        and 0FCh
+        ld e,a
+        ld a,c
+        and 0FCh
+        cp e
+        jr z,ap3
+        ld a,(hl)
+        dec a
+ap4:    ld (hd),a
+        ld hl,tope
+        and 0FCh
+        cp (hl)
+        jr c,ap5
+        sub 4
+        jr c,ap6
+        cp (hl)
+        jr z,ap6
+        jr c,ap6
+ap5:    ld (hl),a
+        @c 14 36 292 138 #f7fcff
+        jr ap1
+ap6:    ld a,c                  ; misma vista: solo cambian dos casillas
+        call celda
+        ld a,(hd)
+        call celda
+        jr ap3
+ap9:    ld a,(hd)
+        call ficA
+        jp lanza
+PASOA:  db 4,255,1,252          ; abajo, izquierda, derecha, arriba
+
+ficA:   ld l,a                  ; hl = nombre de la app A
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld de,ALIS
+        add hl,de
+        ret
+deJ:    ld hl,JUEGOS            ; pone la pagina de los dibujos de las apps; de = lugar, a = pagina
+        ld a,MENUP
+        call pagina
+        ld a,(hl)
+        inc hl
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
+        push af
+        call pagina
+        pop af
+        ret
+
+; Pregunta al sistema que apps hay, menos esta
+buscaA: call normal
+        xor a
+        ld (napp),a
+        ld (aik),a
+        ld hl,OP1
+        ld (hl),14h
+        ld b,10
+bA0:    inc hl
+        ld (hl),0
+        djnz bA0
+bA1:    ld hl,aik               ; por si nunca dijera que ya no hay mas
+        inc (hl)
+        ld a,(hl)
+        cp 100
+        ret nc
+        rst 28h
+        dw APPSIG
+        di
+        ret c
+        ld hl,OP1+1
+        ld de,YO
+        call igual8
+        jr z,bA1
+        ld a,(napp)
+        cp NAPPS
+        ret nc
+        call ficA
+        ex de,hl
+        ld hl,OP1+1
+        ld bc,8
+        ldir
+        ld hl,napp
+        inc (hl)
+        jr bA1
+igual8: ld b,8                  ; z si son iguales las ocho letras de hl y de
+ig1:    ld a,(de)
+        cp (hl)
+        ret nz
+        inc hl
+        inc de
+        djnz ig1
+        ret
+
+; Dibuja la app A en su casilla
+celda:  ld (it),a
+        ld hl,tope
+        sub (hl)
+        ld b,a
+        and 3
+        inc a
+        ld hl,17-72
+        ld de,72
+cz1:    add hl,de
+        dec a
+        jr nz,cz1
+        ld (axx),hl
+        ld (rx),hl
+        ld a,b
+        cp 4
+        ld a,38
+        jr c,cz2
+        ld a,106
+cz2:    ld (ayy),a
+        ld (ry),a
+        ld hl,70
+        ld (rw),hl
+        ld a,66
+        ld (rh),a
+        ld a,(it)
+        ld hl,hd
+        cp (hl)
+        ld a,0
+        ld de,C_BODY
+        ld hl,E_TXT
+        jr nz,cz3
+        ld de,C_LITB
+        call caja
+        ld hl,rx
+        inc (hl)                ; las casillas empiezan en 17, 89, 161 y 233: no pasa de 255
+        ld hl,ry
+        inc (hl)
+        ld hl,68
+        ld (rw),hl
+        ld a,64
+        ld (rh),a
+        ld a,NJUEGOS
+        ld de,C_LIT
+        ld hl,E_MES
+cz3:    ld (aik),a
+        push hl
+        call caja
+        pop hl
+        call estilo
+        ld a,(it)
+        call ficA
+        ld de,PACMAN
+        call igual8
+        @s "PacMan"
+        ld b,0
+        jr z,cz4
+        ld a,(it)
+        call ficA
+        ld de,SOLITA
+        call igual8
+        @s "Solitario"
+        ld b,1
+        jr z,cz4
+        ld a,(it)
+        call ficA
+        call traduce
+        ld hl,buf
+        ld b,2
+cz4:    push bc
+        push hl
+        ld hl,(axx)
+        ld de,35
+        add hl,de
+        ex de,hl
+        pop hl
+        ld a,(ayy)
+        add a,49
+        call centro
+        pop bc
+        ld a,(aik)
+        add a,b
+        inc a
+        ld b,a
+        call deJ
+        push af
+        ld hl,512-(AW*AH)
+        add hl,de
+        ld de,AW*AH
+cz5:    add hl,de
+        djnz cz5
+        ld de,(axx)
+        push hl
+        ld hl,10
+        add hl,de
+        ld (rx),hl
+        ld hl,AW
+        ld (rw),hl
+        ld a,(ayy)
+        add a,3
+        ld (ry),a
+        ld a,AH
+        ld (rh),a
+        pop de
+        ld a,(pal)
+        ld b,a
+        pop af
+        push bc
+        call paginaT
+        ld a,APAL/256
+        ld (pal),a
+        call pega
+        pop bc
+        ld a,b
+        ld (pal),a
+        ret
+PACMAN: db 80,97,99,77,97,110,32,32
+SOLITA: db 83,111,108,105,116,97,105,114
+; buf = el nombre hl, de las letras del sistema a las de Brisa, sin espacios al final y sin pasarse de la casilla
+traduce:
+        ld de,buf
+        ld c,8
+tr1:    ld a,(hl)
+        inc hl
+        push hl
+        call deTI
+        pop hl
+        ld (de),a
+        inc de
+        dec c
+        jr nz,tr1
+        ld b,7
+tr2:    ld a,255
+        ld (de),a
+        dec de
+        ld a,(de)
+        or a
+        jr nz,tr3
+        djnz tr2
+        ret
+tr3:    push de
+        ld hl,buf
+        xor a
+        call mide
+        pop de
+        ld a,c
+        cp 68
+        ret c
+        ld a,255
+        ld (de),a
+        dec de
+        jr tr3
+deTI:   cp 127
+        jr nc,dt1
+        sub 32
+        ret nc
+dt4:    ld a,CERO+15            ; un signo de interrogacion
+        ret
+dt1:    ld b,a
+        ld hl,ACENTOS
+dt2:    ld a,(hl)
+        inc hl
+        or a
+        jr z,dt4
+        cp b
+        ld a,(hl)
+        ret z
+        inc hl
+        jr dt2
+; La letra en el sistema y en Brisa: a e i o u u n con su acento, minusculas y mayusculas
+ACENTOS: db 8Eh,95, 96h,96, 9Eh,97, 0A6h,98, 0AEh,99, 0B1h,100, 0B5h,101
+        db 8Ah,102, 92h,103, 9Ah,104, 0A2h,105, 0AAh,106, 0ADh,107, 0B4h,108, 0
         seccion comun
 ab1:    call espera
         cp 5
@@ -2842,8 +3171,8 @@ usaTema:
         jr c,ut1
         xor a                   ; la foto que se usaba ya no esta
         ld (tema),a
-ut1:    ld hl,DIBUJOS-60        ; sus dibujos sueltos: 15 fichas por fondo, y las de la foto al final
-        ld de,60
+ut1:    ld hl,DIBUJOS-(DPF*4)   ; sus dibujos sueltos: DPF fichas por fondo, y las de la foto al final
+        ld de,DPF*4
         ld b,a
         inc b
 ut3:    add hl,de
@@ -3866,7 +4195,7 @@ mc0:    or a
         pop af
         ld b,0
         call nz,anima
-        ld a,14                 ; vidrio ya mezclado: cuatro tiras y el titulo de la aplicacion app
+        ld a,DPF-1              ; vidrio ya mezclado: cuatro tiras y el titulo de la aplicacion app
         call dibujo
         call paginaT
         ld hl,TIRAS
@@ -3908,7 +4237,7 @@ mc1:    push bc
         ld (rw),bc
         call paginaT
         jr pega
-; Dibujo A del fondo puesto: 0 a 5, iconos seleccionados; 6 a 13, titulos; 14, tiras. a = pagina, de = lugar, c = ancho
+; Dibujo A del fondo puesto: 0 a 5, iconos seleccionados; de 6 en adelante, titulos; el ultimo, tiras. a = pagina, de = lugar, c = ancho
 dibujo: add a,a
         add a,a
         ld e,a
@@ -5022,9 +5351,60 @@ pagina: push bc
         ret
 
         seccion 0
-salir:  call sueltas            ; que el sistema no reciba la tecla con que se salio
-        jr nz,salir
-        call normal             ; memoria, velocidad y pantalla como las espera el sistema
+salir:  call despide
+        rst 28h
+        dw INICIO
+
+; Abre la app cuyo nombre esta en hl. Antes deja un gancho para que el sistema vuelva a Brisa cuando esa app termine
+lanza:  push hl
+        call despide
+        ld hl,gancho
+        ld a,(base)
+        rst 28h
+        dw GANCHO
+        pop hl
+        call elige
+        rst 28h
+        dw EJECUTA
+        rst 28h                 ; si no se pudo, a la pantalla de inicio
+        dw INICIO
+elige:  ld de,ELEGIDA
+        ld bc,8
+        ldir
+        xor a
+        ld (MENUACT),a
+        ret
+; El sistema llega aqui en cada cambio de app, con A = 0 cuando termina la que esta abierta.
+; Se quita solo y pide abrir Brisa, salvo que la calculadora se este apagando
+gancho: add a,e                 ; 83h: la marca que el sistema busca antes de entrar
+        or a
+        ret nz
+        push iy
+        pop hl
+        ld de,GANCHOS
+        add hl,de
+        ld a,(hl)
+        and 0FBh
+        ld (hl),a
+        push iy
+        pop hl
+        ld de,MONITOR
+        add hl,de
+        bit 4,(hl)
+        ret nz
+        ld hl,YO
+        call elige
+        ld a,58h
+        rst 28h
+        dw CONTEXTO
+        ret
+YO:     db 66,114,105,115,97,32,32,32           ; "Brisa", como en el encabezado
+
+; Deja la memoria, la velocidad y la pantalla como las espera el sistema
+despide:
+        call sueltas            ; que no reciba la tecla con que se salio
+        jr nz,despide
+        call normal
         call guardar
         call completo
         ld de,0FFFFh
@@ -5034,14 +5414,19 @@ salir:  call sueltas            ; que el sistema no reciba la tecla con que se s
         out (20h),a
         ei
         nop
-        ld hl,BANDON            ; que ON no quede como una interrupcion pendiente
+        call sinON
+        rst 28h
+        dw ESTADO
+        ret
+; Que ON no quede como una interrupcion pendiente
+sinON:  push iy
+        pop hl
+        ld de,BANDON
+        add hl,de
         ld a,(hl)
         and 0EFh
         ld (hl),a
-        rst 28h
-        dw ESTADO
-        rst 28h
-        dw INICIO
+        ret
 
 ; Apaga la calculadora desde Brisa: duerme la pantalla y el procesador hasta que se presione ON, y vuelve al escritorio
 apaga:  ld a,(auto)
@@ -5074,10 +5459,7 @@ apa1:   call sueltas            ; que suelten ON
         out (20h),a
         in a,(3)
         push af
-apa2:   ld hl,BANDON
-        ld a,(hl)
-        and 0EFh
-        ld (hl),a
+apa2:   call sinON
         xor a                   ; solo ON puede despertarla
         out (3),a
         inc a
@@ -5088,13 +5470,13 @@ apa2:   ld hl,BANDON
         in a,(4)
         bit 3,a
         jr z,apa3
-        ld a,(BANDON)
-        bit 4,a
+        push iy
+        pop hl
+        ld de,BANDON
+        add hl,de
+        bit 4,(hl)
         jr z,apa2
-apa3:   ld hl,BANDON
-        ld a,(hl)
-        and 0EFh
-        ld (hl),a
+apa3:   call sinON
         pop af
         out (3),a
         ld a,1
@@ -5357,7 +5739,7 @@ ff1:    ld (fch),a
         and 3Fh
         or 80h
         ld h,a
-        ld a,47h
+        ld a,48h
         call marca
         pop bc
         ret nz

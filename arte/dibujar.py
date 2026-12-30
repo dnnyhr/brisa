@@ -11,6 +11,7 @@ from collections import Counter
 import escena
 import imagenes as im
 import letras
+import objetos as ob
 from escena import H, PH, PW, SPOTS
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "nucleo", "arte.json")
@@ -83,7 +84,7 @@ def palette(count, size=256):
 
 
 def theme(source, layers):
-    """Paleta y nueve paginas de un fondo propio: cinco del fondo, dos con los iconos seleccionados, marco de ventana y titulos."""
+    """Paleta, ocho paginas de un fondo propio (cinco del fondo, dos con los iconos seleccionados y el marco de ventana) y los titulos."""
     shown = [escena.render(s, source) for s in (False, True)]
     plain, chosen = ([[to565(c, x, y) for x, c in enumerate(row)] for y, row in enumerate(p)] for p in shown)
     patches = [[chosen[y0 + j][x0 + i] for j in range(PH) for i in range(PW)] for x0, y0 in SPOTS]
@@ -94,8 +95,8 @@ def theme(source, layers):
     def packed(parts):
         return b"".join(bytes(where[v] for v in p) for p in parts)
     pages = [packed(plain[k:k + ROWS]) for k in range(0, H, ROWS)]
-    pages += [packed(patches[:3]), packed(patches[3:]), packed(strips), packed(names)]
-    return pal, pages
+    pages += [packed(patches[:3]), packed(patches[3:]), packed(strips)]
+    return pal, pages, packed(names)
 
 
 def border(a, color, t=2):
@@ -208,7 +209,7 @@ def menu_tiles():
         for i in range(n):
             x, y = i * TILE + 9, k * TILE + 9
             if i < n - 1:
-                s += im.orb(escena.APPS[i][0], x, y, .97)
+                s += ob.icono(escena.APPS[i][0], x, y, .38)
             else:
                 s += '<circle cx="%d" cy="%d" r="8.4" fill="#b3240f"/><circle cx="%d" cy="%s" r="6.4" fill="#ee7a4e" fill-opacity=".55"/>' % (x, y, x, y + 2)
                 s += '<ellipse cx="%d" cy="%s" rx="5.8" ry="3.5" fill="url(#gloss)"/>' % (x, y - 4.2)
@@ -216,6 +217,22 @@ def menu_tiles():
     px = escena.draw(s)
     return b"".join(to565(px[k * TILE + y][i * TILE + x], x, y).to_bytes(2, "big")
                     for k in range(2) for i in range(n) for y in range(TILE) for x in range(TILE))
+
+
+# Ventana Apps: los dibujos de los juegos, el de cualquier otra app, y los mismos sobre la casilla elegida
+AW, AH, JUEGOS = 50, 46, ("arcade", "cartas", "generica")
+
+
+def app_tiles():
+    """Paleta propia (altos y luego bajos) y seis dibujos de AW x AH."""
+    s = ""
+    for k, color in enumerate((BODY, LIT)):
+        s += '<rect y="%d" width="320" height="%d" fill="%s"/>' % (k * AH, AH, color)
+        s += "".join(ob.icono(j, i * AW + AW / 2, k * AH + AH / 2 - .5, .94, True) for i, j in enumerate(JUEGOS))
+    px = escena.draw(s)
+    parts = [[to565(px[k * AH + y][i * AW + x], x, y) for y in range(AH) for x in range(AW)] for k in range(2) for i in range(len(JUEGOS))]
+    pal, where = palette(Counter(v for p in parts for v in p))
+    return bytes([v >> 8 for v in pal] + [v & 255 for v in pal]) + b"".join(bytes(where[v] for v in p) for p in parts)
 
 
 def glow(x, y, w, h, radius=7):
@@ -296,8 +313,8 @@ def main():
     window = escena.window_layers()
     themes = []
     for name in ("Paisaje", "Noche"):
-        pal, pages = theme(name.lower(), window)
-        themes.append({"nombre": name, "paleta": pal, "paginas": [b64(p) for p in pages]})
+        pal, pages, names = theme(name.lower(), window)
+        themes.append({"nombre": name, "paleta": pal, "paginas": [b64(p) for p in pages], "titulos": b64(names)})
     mask, frame, titles = window
     # Lo que va encima de una foto: iconos, vidrio y barra. "elegidos" trae el icono con su cristal.
     plain, chosen = (escena.layer(escena.scene(s, "foto")) for s in (False, True))
@@ -305,12 +322,12 @@ def main():
     one, two = tables()
     art = {
         "letras": letras.LETTERS, "signos": letras.CHARS, "fuentes": fonts,
-        "pasos": b64(window_steps()), "menu": b64(menu_tiles()), "temas": themes, "tablas": [one, two],
+        "pasos": b64(window_steps()), "menu": b64(menu_tiles()), "apps": b64(app_tiles()), "temas": themes, "tablas": [one, two],
         "opciones": [n for _, n in escena.APPS] + [EXIT], "sitios": SPOTS, "nTitulos": len(escena.APPS), "tiras": escena.STRIPS, "lugarMenu": [MX, MY, MW, MH],
         "simbolos": {
             "NFILAS": ROWS, "NPAGS": -(-H // ROWS), "PW": PW, "PH": PH, "TX": escena.TX, "TY": escena.TY, "TW": escena.TW, "TH": escena.TH,
             "FH": letras.FH, "GTAM": tam, "CUADRO": len(letras.LETTERS), "CERO": letras.CHARS.index("0"),
-            "MIX": MX + MF + 2, "MIW": MW - 2 * MF - 4, "MTX": MX + MF + 32, "MROW": MROW, "TILE": TILE, "NFILAM": NROW, "PANILLO": PANILLO,
+            "MIX": MX + MF + 2, "MIW": MW - 2 * MF - 4, "MTX": MX + MF + 32, "MROW": MROW, "TILE": TILE, "AW": AW, "AH": AH, "NJUEGOS": len(JUEGOS), "NFILAM": NROW, "PANILLO": PANILLO,
             "C_BODY": c565(BODY), "C_GRIS": c565(GRAY), "C_LIT": c565(LIT), "C_LITB": c565("#6db4dc"), "C_SEG": c565("#d9341c"),
             "C_TABN": c565(TAB), "C_TABS": c565(BLUE), "C_AHORA": c565(NOW), "C_HOY": c565("#f08a24"), "C_MANO": c565("#07477a"),
             "C_VERDE": c565("#a9f045"), "C_AMAR": c565("#ffd23f"), "C_ROJO": c565("#ff7a5c"), "C_HUECO": c565("#075084"), "C_LINEA": c565("#cfe0ea"), "C_CIELO": c565("#6fbfe6"), "C_AZUL": c565(BLUE)},

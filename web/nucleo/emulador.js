@@ -9,7 +9,7 @@ export class Calc {
     this.clock = clock;  // segundos desde el 1 de enero de 1997, como el reloj de la calculadora
     this.flash = {}; for (const [n, b] of Object.entries(pages)) { const p = new Uint8Array(16384); p.set(b); this.flash[n] = p; }
     this.ram = Array.from({length: 8}, () => new Uint8Array(16384));
-    this.p6 = codePage & 127; this.p7 = 0x81; this.pe = codePage >> 7; this.pf = 0; this.p20 = 0; this.p3 = 0x0B; this.pg = 0x20; this.variables = {}; this.simbolos = [];
+    this.p6 = codePage & 127; this.p7 = 0x81; this.pe = codePage >> 7; this.pf = 0; this.p20 = 0; this.p3 = 0x0B; this.pg = 0x20; this.variables = {}; this.simbolos = []; this.iy = 0x8B26; this.apps = []; this.gancho = null;
     this.libre = 0x30 << 14; this.bateria = 4; this.apagada = false; this.ei = false;  // sitio libre en la Flash, carga de 0 a 4, y si hay interrupciones
     this.t = 0; this.keys = new Set(); this.group = 255; this.baja = new Array(8).fill(0); this.done = null;
     this.a = this.f = this.b = this.c = this.d = this.e = this.h = this.l = 0; this.pc = 0x4000; this.sp = 0xFFF0; this.otros = [0, 0, 0, 0, 0, 0];
@@ -91,7 +91,7 @@ export class Calc {
     if (a.dir) { let i = a.pagina << 14 | a.dir & 16383; const b = () => this.flash[i >> 14][i++ & 16383]; i += 9; const largo = b(); i += largo; const n = b() | b() << 8; return Uint8Array.from({length: n}, b); }
     const m = this.ram[1], i = a - 0x8000, n = m[i] | m[i + 1] << 8; return m.slice(i + 2, i + 2 + n);
   }
-  enciende() { this.apagada = false; this.ram[1][0x9F9] |= 16; this.p3 = 0x0B; }  // ON despierta al procesador, y la interrupción del sistema deja su bandera
+  enciende() { this.apagada = false; this.ram[1][(this.iy & 16383) + 9] |= 16; this.p3 = 0x0B; }  // ON despierta al procesador, y la interrupción del sistema deja su bandera
   sistema(n) {
     const nombre = () => String.fromCharCode(...this.ram[1].subarray(0x4AF, 0x4B7)).split("\0")[0];
     if (n === 0x42E8) { const a = this.variables[nombre()]; this.f = a ? 0 : 1; this.b = a?.pagina ?? 0; if (a) { this.srr(1, a.dir ?? a); this.simbolos.push(nombre()); this.srr(2, 0xD000 + this.simbolos.length); } }  // _ChkFindSym
@@ -99,6 +99,11 @@ export class Calc {
     else if (n === 0x4FAB) { const v = this.simbolos[this.rr(2) - 0xD001]; if (!this.variables[v]) throw Error("borra algo que no existe"); this.quitaVariable(v); this.ei = true; }  // _DelVarArc
     else if (n === 0x4FBD) { this.ei = true; if (this.sinFlash === "error") { if (!this.trampa) throw Error("error del sistema sin atender"); [this.sp, this.pc] = this.trampa; this.trampa = null; } else if (!this.sinFlash) this.archiva(nombre()); }  // _Arc_Unarc
     else if (n === 0x5509) this.a = this.bateria;  // _GetBatteryLevel
+    else if (n === 0x4C33) {  // _FindAppUp: la app que sigue a la de OP1; acarreo si ya no hay
+      const v = [...this.ram[1].subarray(0x4AF, 0x4B7)], t = b => String.fromCharCode(...b), s = this.apps.map(x => x.padEnd(8)).sort().find(x => x > t(v)); this.ei = true;
+      this.f = s ? 0 : 1; if (s) this.ram[1].set([...s].map(x => x.charCodeAt(0)), 0x4AF);
+    }
+    else if (n === 0x5011) { this.gancho = [this.a, this.rr(2)]; this.ram[1][(this.iy & 16383) + 0x36] |= 4; }  // _SetAppChangeHook
     else if (n !== 0x54F4) this.done = n;  // _DrawStatusBar no dibuja nada aquí
   }
   g(i) { return i === 6 ? this.rd(this.h << 8 | this.l) : this["bcdehl a"[i]]; }
@@ -161,6 +166,7 @@ export class Calc {
       case 0xEB: [this.d, this.e, this.h, this.l] = [this.h, this.l, this.d, this.e]; this.t += 4; return;
       case 0xF9: this.sp = this.rr(2); this.t += 6; return;
       case 0xD9: { const v = [this.b, this.c, this.d, this.e, this.h, this.l]; [this.b, this.c, this.d, this.e, this.h, this.l] = this.otros; this.otros = v; this.t += 4; return; }  // exx
+      case 0xFD: { const q = this.n(); if (q === 0xE5) this.push(this.iy); else break; this.t += 15; return; }  // push iy
       case 0x37: this.f |= 1; this.t += 4; return;
       case 0x3F: this.f ^= 1; this.t += 4; return;
       case 0xF3: case 0xFB: this.ei = o === 0xFB; this.t += 4; return;

@@ -4,11 +4,12 @@ import subprocess
 import tempfile
 
 import imagenes as im
+import objetos as ob
 
 W, H, SS = 320, 240, 3
 CX, CY, PW, PH = (38, 100, 162), (42, 124), 60, 80
 ICONS = [(k, n, CX[i % 3], CY[i // 3]) for i, (k, n) in enumerate((
-    ("chat", "Chat"), ("hoy", "Hoy"), ("horario", "Horario"),
+    ("apps", "Apps"), ("hoy", "Hoy"), ("horario", "Horario"),
     ("notas", "Notas"), ("tareas", "Tareas"), ("ajustes", "Ajustes")))]
 # Las apps que no tienen icono en el escritorio: Pendientes sale de su widget y Archivos de la barra
 APPS = [(k, n) for k, n, _, _ in ICONS] + [("pendientes", "Pendientes"), ("archivos", "Archivos")]
@@ -70,7 +71,7 @@ def scene(selected, theme):
             s += '<rect x="%s" y="%s" width="%s" height="%s" rx="6.8" fill="none" stroke="#fff" stroke-opacity=".95" stroke-width="1.1"/>' % (
                 x + 3.6, y + 3.6, PW - 7.2, PH - 7.2)
     for kind, name, x, y in ICONS:
-        s += '<ellipse cx="%d" cy="%d" rx="22" ry="6" fill="url(#shadow)"/>' % (x, y + 20) + im.orb(kind, x, y, 2.45)
+        s += '<ellipse cx="%d" cy="%d" rx="22" ry="6" fill="url(#shadow)"/>' % (x, y + 20) + ob.icono(kind, x, y, .94, True)
         s += text(name, x, y + 37, 12, halo, extra='stroke="%s" stroke-width="2.6" stroke-opacity=".6"' % halo)
         s += text(name, x, y + 37, 12, ink)
     # Fecha, hora, manecillas y textos los escribe el programa encima.
@@ -82,7 +83,7 @@ def scene(selected, theme):
     s += '<rect x="9" y="210" width="74" height="22" rx="9" fill="url(#btn)"/><rect x="12" y="211" width="68" height="8" rx="4" fill="url(#wg)"/>'
     s += '<path d="M24 212.5q8.6 9.8 5.8 13.6a6.4 6.4 0 0 1-11.6 0q-2.8-3.8 5.8-13.6z" fill="#fff"/>' + text("Menú", 56, 226, 14)
     for k, x in BAR:
-        s += im.orb(k, x, 220.5, 1.2)
+        s += ob.icono(k, x, 220.5, .47)
     return s
 
 
@@ -90,7 +91,7 @@ def draw(body):
     """Lista de 240 filas con 320 colores (r, g, b)."""
     extra = '<linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#fff" stop-opacity=".08"/></linearGradient>'
     svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 320 240">%s%s</svg>'
-           % (W * SS, H * SS, im.DEFS % (im.orb_defs() + extra + NIGHT + AERO), body))
+           % (W * SS, H * SS, im.DEFS % (ob.DEFS + extra + NIGHT + AERO), body))
     with tempfile.TemporaryDirectory() as t:
         a, b = os.path.join(t, "a.svg"), os.path.join(t, "a.png")
         with open(a, "w", encoding="utf-8") as f:
@@ -156,17 +157,17 @@ def window_layers():
     s += '<path d="M271.2 5h35.6v10.6a3 3 0 0 1-3 3h-29.6a3 3 0 0 1-3-3z" fill="none" stroke="#fff" stroke-opacity=".5"/>'
     s += '<path d="M285 8.2l8 7.6M293 8.2l-8 7.6" stroke="#5c1408" stroke-width="4.2" stroke-linecap="round" stroke-opacity=".6"/>'
     s += '<path d="M285 8.2l8 7.6M293 8.2l-8 7.6" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>'
-    # Los ocho titulos en una hoja, cada uno en su cuadro de TW x TH
+    # Los titulos en una hoja, cada uno en su cuadro de TW x TH
     t = ""
     for i, (kind, name) in enumerate(APPS):
         a, b = i % 2 * 160, i // 2 * 40
         t += '<ellipse cx="%s" cy="%s" rx="%s" ry="10" fill="url(#puff)"/>' % (a + 24 + len(name) * 3.4, b + 10, min(48, 14 + len(name) * 4.2))
-        t += im.orb(kind, a + 11, b + 10, 1.02) + text(name, a + 25, b + 15.2, 13, "#08263f", "start")
+        t += ob.icono(kind, a + 11, b + 10, .42) + text(name, a + 25, b + 15.2, 13, "#08263f", "start")
     return mask, layer(s), layer(t)
 
 
 def windows(plain, layers):
-    """Marco (cuatro tiras: arriba, izquierda, derecha, abajo) y los ocho titulos ya mezclados."""
+    """Marco (cuatro tiras: arriba, izquierda, derecha, abajo) y los titulos ya mezclados."""
     mask, frame, titles = layers
     soft = blur([list(r) for r in plain])
     under = [[tuple(b * a + p * (1 - a) for b, p in zip(q, v)) for q, v, (_, a) in zip(r, o, m)] for r, o, m in zip(soft, plain, solid(mask))]
