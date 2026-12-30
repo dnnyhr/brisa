@@ -19,7 +19,7 @@ const largos = datos.pendientes.map(p => p.detalle), cuts = {s: new Set(), add(t
 const conNotas = c => limpio.notas.forEach((n, i) => { const k = "BrisaN" + String.fromCharCode(65 + i); c.ponVariable(k, empacarNota(n.texto, arte)); c.archiva(k); });
 function machine(iso, anim = 0, antes = conNotas) {
   const m = {t: secs(iso)}, c = m.c = new Calc(pages, D.prog, () => m.t); c.pc = D.inicio; m.log = []; antes(c);
-  m.idle = () => { let n = 0; do { if (c.pc === D.texto) { let s = "", a = c.h << 8 | c.l; for (; c.rd(a) !== 255; a++) s += D.signos[c.rd(a)]; m.log.push(s); cut(); m.last = s; } c.step(); if (++n > 9e7) throw Error("no termina"); if (c.apagada || c.done !== null) return; } while (c.pc !== D.espera && c.pc !== D.teclaN); cut(); };
+  m.idle = () => { let n = 0; if (!m.duerme) c.ram[0][D.ram.quieto - 0xC000] = 0; do { if (c.pc === D.texto) { let s = "", a = c.h << 8 | c.l; for (; c.rd(a) !== 255; a++) s += D.signos[c.rd(a)]; m.log.push(s); cut(); m.last = s; } c.step(); if (++n > 9e7) throw Error("no termina"); if (c.apagada || c.done !== null) return; } while (c.pc !== D.espera && c.pc !== D.teclaN); cut(); };
   const cut = () => { if (m.app && m.last && !c.ram[0][D.ram.lim - 0xC000] && !c.ram[0][D.ram.lim - 0xBFFF]) cuts.add(m.last); m.last = null; };
   // Una espera completa atiende la tecla; la segunda nota que se solto
   m.press = k => { if (k === "Enter" || k === "Escape") m.app = k === "Enter"; m.log = []; const t = c.t; c.keys.add(TECLAS[k] ?? k); m.idle(); const dt = (c.t - t) / 15e6; if (c.pc === D.teclaN) m.idle(); c.keys.clear(); const l = m.log; for (let i = c.pc === D.teclaN ? 30 : 1; i; i--) m.idle(); m.log = l; return dt; };
@@ -71,7 +71,7 @@ let m = machine("2026-12-28T10:41:00"), c = m.c; const pristine = machine("2026-
 console.log(`       abrir Brisa: ${(open / 15e6).toFixed(2)} s`); save(c, "escritorio");
 for (const [k, want] of [["ArrowRight", 1], ["ArrowRight", 2], ["ArrowRight", 6], ["ArrowRight", 6], ["ArrowUp", 6], ["ArrowDown", 7], ["ArrowDown", 8], ["ArrowRight", 8], ["ArrowUp", 7], ["ArrowLeft", 5], ["ArrowRight", 7], ["ArrowUp", 6], ["ArrowLeft", 2], ["ArrowDown", 5], ["ArrowLeft", 4], ["ArrowLeft", 3], ["ArrowUp", 0], ["ArrowUp", 0], ["ArrowLeft", 0]]) { m.press(k); if (m.v("sel") !== want) check(k, false, m.v("sel")); }
 check("flechas del escritorio, y queda identico", m.v("sel") === 0 && eq());
-for (const k of ["Enter", "Escape"]) { m.press("Enter"); check(`Apps sin ninguna: lo dice y vuelve con ${k}`, m.log.includes("No hay más apps") && (m.press(k), eq())); }
+m.press("Enter"); check("Apps: sin instalar ninguna está el Pomodoro, y vuelve con CLEAR", m.log.includes("Pomodoro") && (m.press("Escape"), eq()));
 m.press("ArrowRight"); console.log(`       abrir Hoy: ${m.press("Enter").toFixed(2)} s`); save(c, "hoy");
 m.t += 60; m.log = []; m.idle(); m.idle(); check("Hoy se pone al dia al cambiar el minuto", m.log.length > 5); m.t -= 60; for (let k = 0; k < 3; k++) m.idle();
 m.press("Escape"); m.press("ArrowRight"); console.log(`       abrir Horario: ${m.press("Enter").toFixed(2)} s`); save(c, "horario");
@@ -121,18 +121,18 @@ check("CLEAR en el escritorio sale y repone la memoria", c.done === 0x4027 && c.
 {
   const ISO = "2026-12-28T10:41:00", con = l => c => { conNotas(c); c.apps = ["Brisa", ...l]; }, bajas = c => c.lcd.slice();
   const m = machine(ISO, 0, con(["Solitair", "PacMan", "Espa\u00b5ol"])), c = m.c, base = bajas(c), igual = b => c.lcd.every((v, i) => v === b[i]); m.press("Enter"); save(c, "apps");
-  check("Apps: muestra las instaladas menos Brisa, con su nombre", same(m.log, ["Flechas: elegir     ENTER: abrir", "Español", "PacMan", "Solitario"]), JSON.stringify(m.log)); const uno = bajas(c);
+  check("Apps: muestra las instaladas menos Brisa, con su nombre", same(m.log, ["Flechas: elegir     ENTER: abrir", "Pomodoro", "Español", "PacMan", "Solitario"]), JSON.stringify(m.log)); const uno = bajas(c);
   for (const k of ["ArrowLeft", "ArrowUp", "ArrowDown"]) m.press(k); check("Apps: no se sale de la lista", igual(uno) && m.v("hd") === 0);
-  m.press("ArrowRight"); m.press("ArrowRight"); m.press("ArrowRight"); check("Apps: las flechas llegan a la última", m.v("hd") === 2); save(c, "apps2"); m.press("ArrowLeft"); m.press("ArrowLeft"); check("Apps: moverse no deja rastro", igual(uno));
+  for (let k = 0; k < 4; k++) m.press("ArrowRight"); check("Apps: las flechas llegan a la última", m.v("hd") === 3); save(c, "apps2"); for (let k = 0; k < 3; k++) m.press("ArrowLeft"); check("Apps: moverse no deja rastro", igual(uno));
   m.press("Escape"); check("Apps: al cerrar el escritorio queda idéntico", igual(base) && c.sp === 0xFFEE);
   // Muchas apps: la vista baja y sube, y cada una sale una vez
   const muchas = Array.from({length: 45}, (_, i) => `App${String.fromCharCode(65 + i / 26, 65 + i % 26)}`), g = machine(ISO, 0, con(muchas)); g.press("Enter"); const arriba = bajas(g.c), vistas = new Set(g.log);
-  for (let i = 0; i < 12; i++) { g.press("ArrowDown"); g.log.forEach(t => vistas.add(t)); } check("Apps: con muchas, baja hasta la última que cabe en la lista", g.v("hd") === 36 && muchas.slice(0, 40).every(t => vistas.has(t)) && !vistas.has(muchas[40]), g.v("hd"));
+  for (let i = 0; i < 12; i++) { g.press("ArrowDown"); g.log.forEach(t => vistas.add(t)); } check("Apps: con muchas, baja hasta la última que cabe en la lista", g.v("hd") === 36 && muchas.slice(0, 39).every(t => vistas.has(t)) && !vistas.has(muchas[39]), g.v("hd"));
   for (let i = 0; i < 12; i++) g.press("ArrowUp"); for (let i = 0; i < 4; i++) g.press("ArrowLeft"); check("Apps: y sube sin dejar rastro", g.v("hd") === 0 && g.c.lcd.every((v, i) => v === arriba[i]) && g.c.sp === 0xFFEE);
-  const h = machine(ISO, 0, con(["A", "B", "C", "D", "E", "F"])); h.press("Enter"); for (const k of ["ArrowRight", "ArrowRight", "ArrowRight", "ArrowDown"]) h.press(k); check("Apps: abajo lleva a la última si su fila está incompleta", h.v("hd") === 5);
+  const h = machine(ISO, 0, con(["A", "B", "C", "D", "E"])); h.press("Enter"); for (const k of ["ArrowRight", "ArrowRight", "ArrowRight", "ArrowDown"]) h.press(k); check("Apps: abajo lleva a la última si su fila está incompleta", h.v("hd") === 5);
   const w = machine(ISO, 0, con(["WWWWWWWW", "\u0001\u00ffz"])); w.press("Enter"); check("Apps: un nombre muy ancho se recorta, y una letra desconocida es ?", w.log.some(t => /^W{4,7}$/.test(t)) && w.log.includes("??z"), JSON.stringify(w.log));
   // Lo que haría el sistema: abre la elegida y, al terminar, llama al gancho, justo después de su marca (83h)
-  for (const [pasos, nombre] of [[1, "PacMan  "], [2, "Solitair"]]) {
+  for (const [pasos, nombre] of [[2, "PacMan  "], [3, "Solitair"]]) {
     const a = machine(ISO, 0, con(["PacMan", "Solitair", "Espa\u00b5ol"])), k = a.c, lee = (d, n) => String.fromCharCode(...Array.from({length: n}, (_, i) => k.rd(d + i))), mal = [];
     a.press("Enter"); for (let i = 0; i < pasos; i++) a.press("ArrowRight"); k.keys.add(TECLAS.Enter); k.run(2e6); if (k.done !== null) mal.push("no espera a que suelten ENTER"); k.keys.clear(); k.run(8e6);
     if (k.done !== 0x4C3C || lee(0x8511, 8) !== nombre) mal.push("abre " + lee(0x8511, 8)); if (k.p7 !== 0x81 || k.pf || k.p20 || !k.ei) mal.push("memoria"); if (!k.gancho || k.gancho[0] !== D.prog || k.rd(k.gancho[1]) !== 0x83) mal.push("gancho"); if (!k.variable(D.recuerdo)) mal.push("no guarda");
@@ -143,6 +143,28 @@ check("CLEAR en el escritorio sale y repone la memoria", c.done === 0x4027 && c.
     check(`Apps: ENTER abre ${nombre.trim()}, y al terminar pide volver a Brisa`, !mal.length, mal.join(", "));
   }
   check("Apps: ningún texto se corta", !cuts.size, [...cuts].join(" | "));
+}
+
+// Pomodoro, salvapantallas y sonido
+{
+  const m = machine("2026-12-28T10:41:00"), c = m.c, base = c.lcd.slice(), igual = () => c.lcd.every((v, i) => v === base[i]);
+  m.press("Enter"); m.press("Enter"); check("Pomodoro: abre con 25 y 5 minutos", m.v("enpom") === 1 && m.log.includes("25 min") && m.log.includes("5 min"), JSON.stringify(m.log)); save(c, "pomodoro");
+  for (let k = 0; k < 9; k++) m.press("ArrowRight"); const alto = m.v("pmt"); for (let k = 0; k < 14; k++) m.press("ArrowLeft"); check("Pomodoro: el trabajo va de 5 a 60 minutos", alto === 60 && m.v("pmt") === 5);
+  m.press("ArrowDown"); for (let k = 0; k < 7; k++) m.press("ArrowRight"); const d = m.v("pmd"); for (let k = 0; k < 7; k++) m.press("ArrowLeft"); check("Pomodoro: el descanso va de 5 a 30", d === 30 && m.v("pmd") === 5);
+  m.press("Enter"); check("Pomodoro: ENTER empieza", m.v("fase") === 1 && m.vv("prest") === 300); m.t += 100; m.idle(); m.idle(); check("Pomodoro: cuenta los segundos", m.vv("prest") === 200, m.vv("prest"));
+  m.press("Enter"); m.t += 500; m.idle(); m.idle(); check("Pomodoro: la pausa lo detiene", m.v("fase") === 129 && m.vv("prest") === 200); m.press("Enter"); check("Pomodoro: ENTER sigue donde iba", m.v("fase") === 1 && m.vv("prest") === 200);
+  m.press("Escape"); m.t += 200; m.idle(); m.idle(); check("Pomodoro: cerrado sigue, y al terminar empieza el descanso", m.v("fase") === 2 && m.v("pnum") === 1 && c.pg & 0x20, m.v("fase"));
+  m.t += 301; m.idle(); m.idle(); check("Pomodoro: al terminar el descanso se detiene", m.v("fase") === 0);
+  // salvapantallas
+  const S = D.simbolos.salva, pasa = (m, min) => { m.duerme = true; for (let i = 0; i < min && !m.c.apagada; i++) { m.t += 60; m.c.run(3e7); } }, fuera = m => { m.duerme = false; m.c.keys.add(TECLAS.Enter); m.c.run(6e6); m.c.keys.clear(); m.idle(); m.idle(); };
+  const en = m => m.c.lcd[0] === m.c.lcd[319] && m.c.lcd[0] !== base[0];
+  if (datos.horario.some(c => plain(c.dia) === "lunes")) {
+  const a = machine("2026-12-28T10:41:00"); pasa(a, 10); check("salvapantallas: sale en horario de clase", !a.c.apagada && en(a)); save(a.c, "salva"); fuera(a); check("salvapantallas: una tecla vuelve al escritorio, sin abrir nada", a.v("enapp") === 0 && a.v("solo") === 0 && a.c.sp === 0xFFEE);
+  const h = machine("2026-12-28T10:41:00"); h.press("F3"); const que = h.v("app"); pasa(h, 4); fuera(h); check("salvapantallas: y vuelve a la app que estaba abierta", h.v("enapp") === 1 && h.v("app") === que);
+  const f = machine("2026-12-28T16:50:00"); pasa(f, 5); const antes = !f.c.apagada && en(f); pasa(f, 8); check("salvapantallas: al terminar las clases se duerme", antes && f.c.apagada);
+  }
+  const n = machine("2026-12-28T20:00:00"); pasa(n, 4); const sigue = !n.c.apagada && !en(n); pasa(n, 3); check("fuera de clases se duerme a los cinco minutos, sin salvapantallas", sigue && n.c.apagada);
+  const s = machine("2026-12-28T20:00:00"); s.set("siem", 1); pasa(s, 30); check("siempre encendida: no se duerme", !s.c.apagada && en(s));
 }
 
 // Tareas
@@ -281,7 +303,9 @@ if (limpio.notas.length < 3) {
   // Teclas de la barra, ON y el reposo mientras se escribe: siempre guarda antes
   m.press("ArrowUp"); m.press("ArrowUp"); m.press("Enter"); for (const l of "una") m.press(T[l]); m.press("F4"); check("F4 mientras se escribe guarda y abre Tareas", en(c, 1) === "una" && m.v("app") === 4); m.press("Escape"); check("y al cerrar queda el escritorio", eq(base) && c.sp === 0xFFEE);
   m.press("F5"); m.press("Enter"); m.press(T.b); c.keys.add(ON); for (let k = 0; k < 60; k++) c.run(20000); c.keys.clear(); c.run(3e7); check("ON mientras se escribe guarda y apaga", c.apagada && Object.values(c.variables).length > 2 && G.length + 2 === Object.keys(c.variables).filter(k => k.startsWith("BrisaN")).length); c.enciende(); m.idle(); m.idle(); check("y al encender esta el escritorio", eq(base) && c.sp === 0xFFEE);
-  { const t0 = m.t, a = c.t; m.press("F5"); m.press("Enter"); m.press(T.c); let n = 0; while (!c.apagada && ++n < 8) { m.t += 60; m.idle(); } check("tras cinco minutos quieta guarda y se apaga", c.apagada && G.length + 3 === Object.keys(c.variables).filter(k => k.startsWith("BrisaN")).length, n); m.t = t0; c.enciende(); m.idle(); m.idle(); }
+  { const k = machine(ISO), cuantas = () => Object.keys(k.c.variables).filter(n => n.startsWith("BrisaN")).length, eran = cuantas(); k.press("F5"); k.press("Enter"); k.press(T.c); k.duerme = true; for (let i = 0; i < 3; i++) { k.t += 60; k.c.run(3e7); }
+    check("en clase, una nota a medias se guarda antes del salvapantallas", cuantas() === eran + 1 && !k.c.apagada && k.c.lcd[0] === k.c.lcd[319]); k.duerme = false; k.c.keys.add(TECLAS.Enter); k.c.run(6e6); k.c.keys.clear(); k.idle(); k.idle(); check("y al volver estan las notas", k.v("enapp") === 1 && k.v("app") === 3 && k.log.includes(`${G.length + 1} notas`), JSON.stringify([k.v("app"), k.v("enapp"), k.log])); }
+  { const t0 = m.t; m.t = secs("2026-12-28T20:00:00"); m.idle(); m.idle(); m.press("F5"); m.press("Enter"); m.press(T.c); m.duerme = true; let n = 0; while (!c.apagada && ++n < 8) { m.t += 60; c.run(3e7); } m.duerme = false; check("tras cinco minutos quieta guarda y se apaga", c.apagada && G.length + 3 === Object.keys(c.variables).filter(k => k.startsWith("BrisaN")).length, n); m.t = t0; c.enciende(); m.idle(); m.idle(); }
 
   // Teclas como las de verdad: al presionar y al soltar rebotan, y se tocan en cualquier momento, no cuando el programa las espera
   { const m = machine(ISO, 0, () => {}), c = m.c; let r = 9; const al = n => (r = r * 48271 % 2147483647) % n, ms = n => c.run(n * 15000), rebota = (k, t) => { for (const fin = c.t + t * 15000; c.t < fin;) { c.keys.has(k) ? c.keys.delete(k) : c.keys.add(k); ms(0.2 + al(18) / 10); } };
@@ -334,7 +358,7 @@ if (limpio.notas.length < 3) {
   const quieta = e.ram[0][D.ram.viva - 0xC000] === 1; e.keys.clear(); e.run(3e6); e.keys.add(TECLAS.Enter); e.run(15e6); check("abrirla con ENTER apretado no abre nada; al soltarlo y presionarlo si", quieta && e.ram[0][D.ram.viva - 0xC000] !== 1);
   const f = nuevo(); f.keys.add(TECLAS.Escape); f.run(15e6); const espera = f.done === null; f.keys.clear(); f.run(5e6); check("no sale hasta que sueltan la tecla", espera && f.done === 0x4027);
   for (const auto of [1, 0]) {
-    const r = new Calc(pages, D.prog, () => secs("2026-12-28T10:41:00") + Math.floor(r.t / 15e6 * 60)); r.pc = D.inicio; while (r.pc !== D.espera) r.step(); r.ram[0][D.ram.auto - 0xC000] = auto; r.run(4 * 15e6); const sigue = r.done === null && !r.apagada; r.run(3 * 15e6);
+    const r = new Calc(pages, D.prog, () => secs("2026-12-28T20:00:00") + Math.floor(r.t / 15e6 * 60)); r.pc = D.inicio; while (r.pc !== D.espera) r.step(); r.ram[0][D.ram.auto - 0xC000] = auto; r.run(4 * 15e6); const sigue = r.done === null && !r.apagada; r.run(3 * 15e6);
     check(auto ? "tras cinco minutos sin teclas se apaga, y guardo lo que recuerda" : "sin inicio automatico, tras cinco minutos sale al sistema", sigue && r.p7 === 0x81 && (auto ? r.apagada && r.done === null && r.variable(D.recuerdo)?.length === D.guardado[1] : r.done === 0x4027 && !r.apagada));
   }
 }

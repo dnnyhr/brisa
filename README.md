@@ -9,7 +9,7 @@
 >
 > La 1.4.2 ya se probó ahí: las ventanas abren y cierran limpias con las teclas de la barra, cada toque escribe una sola letra, las notas se guardan y al encenderla vuelve directo a Brisa. Lo que todavía falta comprobar está en [docs/calculadora.md](docs/calculadora.md).
 >
-> Este código ya es la 1.6.0: iconos nuevos, las apps por dentro con acabado de vidrio y la carpeta Apps. Se instaló en la calculadora el 29 de diciembre de 2026, y falta usarla ahí. En Releases sigue la 1.4.2.
+> Este código ya es la 1.7.0: Pomodoro, salvapantallas en horario de clase y la opción de dejarla siempre encendida. Se probó en el emulador y falta instalarla; en la calculadora está la 1.6.0. En Releases sigue la 1.4.2.
 
 ## Qué hace
 
@@ -22,6 +22,8 @@
 | ![Una nota abierta](docs/nota.png) | **Notas.** Se escriben en la calculadora o en el editor, con acentos y signos como √, ∫, π y ². |
 | ![Archivos](docs/archivos.png) | **Archivos.** Abre y borra tus notas, y muestra lo que ocupa cada una. |
 | ![Calendario](docs/calendario.png) | **Calendario.** Se abre con ENTER sobre el reloj, y subraya los días con algo pendiente. |
+| ![Pomodoro](docs/pomodoro.png) | **Pomodoro.** Está en Apps. La burbuja se vacía mientras trabajas, y sigue contando aunque abras otra cosa o la apagues. |
+| ![Salvapantallas](docs/salvapantallas.png) | **Salvapantallas.** Sale a los dos minutos sin teclas, entre tu primera y tu última clase del día o con un Pomodoro andando. Fuera de eso, la calculadora se duerme a los cinco minutos. |
 | ![Menú](docs/menu.png) | **Menú.** Todo lo demás, con F1 o APPS. |
 | ![Noche](docs/fondo1.png) | **Fondos.** Paisaje, Noche y una foto tuya. El editor guarda hasta tres para que las cambies. |
 
@@ -29,9 +31,9 @@ La barra de abajo se maneja con las teclas de arriba, en el mismo orden: F1 Men�
 
 Si la apagas con ON desde Brisa, al encenderla vuelve directo a Brisa. Se puede quitar en Ajustes. Si la apagas desde el sistema de Texas Instruments, enciende ahí, como siempre.
 
-También tiene la app Hoy, que resume tu día, y Ajustes, para el fondo, las burbujas, las animaciones y el encendido.
+También tiene la app Hoy, que resume tu día, y Ajustes, para el fondo, las burbujas, las animaciones, el encendido y dejarla siempre encendida, que gasta más batería.
 
-**Apps** es una carpeta con las otras aplicaciones de la calculadora, como PacMan o Solitario. Brisa las abre y, al salir de ellas, debería volver. Eso solo se ha probado en el emulador, que imita las llamadas al sistema: falta verlo en la calculadora.
+**Apps** es una carpeta con el Pomodoro y las otras aplicaciones de la calculadora, como PacMan o Solitario. Brisa las abre y, al salir de ellas, debería volver. Eso solo se ha probado en el emulador, que imita las llamadas al sistema: falta verlo en la calculadora.
 
 ## El editor
 

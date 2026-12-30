@@ -3,6 +3,9 @@
 Sin contornos de dibujo: cada forma se separa del fondo con un filo oscuro casi transparente, un filo de luz por dentro y una sombra difusa."""
 
 
+import math
+
+
 def stops(c):
     n = len(c) - 1
     return "".join('<stop offset="%s" stop-color="%s" stop-opacity="%s"/>' % (q[2] if len(q) > 2 else round(k / n, 3), q[0], q[1] if len(q) > 1 else 1)
@@ -125,6 +128,12 @@ def dibujo(k):
         return (piso(0, 19, 23, 5) + '<path d="M-19 8q0-2 2-2.500L-8 3H8l9 2.500q2 .5 2 2.500v7.500q0 3-3 3H-16q-3 0-3-3z" fill="url(#o_negro)" stroke="#000" stroke-opacity=".6" stroke-width=".6"/><path d="M-18 8.200q0-1.700 1.700-2.100L-8 4H8l8.300 2.100q1.700.4 1.700 2.100Q0 12-18 8.200z" fill="url(#o_metal)"/>'
                 '<ellipse cx="-3" cy="6.700" rx="6.500" ry="2.300" fill="#0b1014" fill-opacity=".85"/><rect x="-4.800" y="-9" width="3.600" height="16" fill="url(#o_cromo)" stroke="#1a2733" stroke-opacity=".4" stroke-width=".4"/>'
                 + esfera(-3, -11, 9, "o_rojoO") + reflejo(-3, -11.500, 8.200) + '<ellipse cx="11" cy="6.600" rx="3.600" ry="1.700" fill="url(#o_azulV)" stroke="#04223f" stroke-opacity=".6" stroke-width=".5"/><ellipse cx="10.700" cy="6" rx="2" ry=".7" fill="#fff" fill-opacity=".85"/><path d="M-17 13q17 2 34 0" stroke="#fff" stroke-opacity=".18" stroke-width="1" fill="none"/>')
+    if k == "pomodoro":  # un tomate de vidrio que es reloj
+        return (piso(0, 20, 20, 4.500) + esfera(0, 2.500, 17.500, "o_rojoO") + '<circle cx="0" cy="4" r="10.500" fill="url(#o_papel)" stroke="#5e0500" stroke-opacity=".45" stroke-width=".8"/>'
+                + "".join('<circle cx="%.2f" cy="%.2f" r=".9" fill="#35506a"/>' % (8 * math.cos(a), 4 + 8 * math.sin(a)) for a in [i * math.pi / 2 for i in range(4)])
+                + '<path d="M0 4V-3.500M0 4L5 7" stroke="#07477a" stroke-width="1.900" stroke-linecap="round" fill="none"/><circle cx="0" cy="4" r="1.500" fill="#d9341c"/>'
+                + reflejo(0, 1, 16) .replace('fill="url(#o_brillo)"', 'fill="url(#o_brillo)" fill-opacity=".5"')
+                + '<path d="M0-12Q-3-19-12-17-8-13-10-9-4-12 0-8.500 4-12 10-9 8-13 12-17 3-19 0-12z" fill="url(#o_verdeV)" stroke="#063a04" stroke-opacity=".6" stroke-width=".6"/><path d="M-1-13Q-1-19 2.500-21.500" stroke="#2c7a12" stroke-width="2.400" stroke-linecap="round" fill="none"/>')
     if k == "cartas":
         return piso(1, 18, 21, 4.500) + carta(-9.500, 1, -18, PICA) + carta(1, -2.500, 0, CORAZON) + carta(11, 2, 17, PICA)
     if k in ("generica", "fondos"):

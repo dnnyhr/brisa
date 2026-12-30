@@ -249,6 +249,52 @@ def app_tiles():
     return bytes([v >> 8 for v in pal] + [v & 255 for v in pal]) + b"".join(bytes(where[v] for v in p) for p in parts)
 
 
+def pomo_tiles():
+    """El icono del Pomodoro, con su paleta: normal y sobre la casilla elegida."""
+    s = "".join('<rect y="%d" width="320" height="%d" fill="%s"/>' % (k * AH, AH, c) + ob.icono("pomodoro", AW / 2, k * AH + AH / 2 - .5, .94) for k, c in enumerate((BODY, LIT)))
+    px = escena.draw(s)
+    parts = [[to565(px[k * AH + y][x], x, y) for y in range(AH) for x in range(AW)] for k in range(2)]
+    pal, where = palette(Counter(v for p in parts for v in p))
+    return bytes([v >> 8 for v in pal] + [v & 255 for v in pal]) + b"".join(bytes(where[v] for v in p) for p in parts)
+
+
+# Burbuja grande de vidrio, del salvapantallas y del Pomodoro: BOLA x BOLA puntos. Cada punto vale para dos juegos de colores, llena y vacia,
+# y asi puede verse medio llena. 0 es el fondo, 1 la orilla (mitad y mitad), 2 los numeros y 3 su borde suave. Detras, los numeros grandes y los dos puntos
+BOLA, DW, DH = 92, 16, 26
+
+
+def esfera_grande():
+    import numpy as np
+    r, c = BOLA / 2 - .5, BOLA / 2
+    def dibuja(agua):
+        a, b, d = ("#7fe6f5", "#1590cc", "#06508e") if agua else ("#ffffff", "#d3ebf7", "#8fc0dc")
+        return ('<defs><radialGradient id="q1" cx=".5" cy=".95" r=".95"><stop offset="0" stop-color="%s"/><stop offset=".55" stop-color="%s"/><stop offset="1" stop-color="%s"/></radialGradient>'
+                '<linearGradient id="q2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity=".08"/></linearGradient></defs>'
+                '<rect width="320" height="240" fill="%s"/><circle cx="%s" cy="%s" r="%s" fill="url(#q1)"/><circle cx="%s" cy="%s" r="%s" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.500"/>'
+                '<path d="M%s %sa%s %s 0 0 1 %s 0q%s 9 %s 9T%s %sz" fill="url(#q2)"/><ellipse cx="%s" cy="%s" rx="22" ry="5" fill="#fff" fill-opacity=".35"/>'
+                % (a, b, d, d, c, c, r, c, c, r - 1.8, c - r * .82, c - r * .22, r * .82, r * .72, r * 1.64, -r * .3, -r * .82, c - r * .82, c - r * .22, c, c + r * .8))
+    uno, dos = (np.array([[p[:3] for p in fila[:BOLA]] for fila in escena.draw(dibuja(v))[:BOLA]], float) for v in (1, 0))
+    yy, xx = np.mgrid[:BOLA, :BOLA] + .5
+    cubre = np.clip(r + .5 - np.hypot(xx - c, yy - c), 0, 1)
+    dentro = cubre > .75
+    puntos = np.concatenate([uno, dos], 2)[dentro]
+    N, azar = 252, np.random.default_rng(1)
+    centros = puntos[azar.choice(len(puntos), N, replace=False)]
+    for _ in range(25):
+        cual = ((puntos[:, None] - centros[None]) ** 2).sum(2).argmin(1)
+        centros = np.array([puntos[cual == k].mean(0) if (cual == k).any() else centros[k] for k in range(N)])
+    cual = ((puntos[:, None] - centros[None]) ** 2).sum(2).argmin(1)
+    ind = np.where(cubre > .25, 1, 0)
+    ind[dentro] = cual + 4
+    c5 = lambda t: c565("#%02x%02x%02x" % tuple(int(round(min(255, max(0, v)))) for v in t))
+    borde = [centros[:, 3 * k:3 * k + 3].min(0) for k in (0, 1)]
+    pals = [[0, c5((170, 225, 245)), c565("#ffffff"), c565("#9fd8ee")] + [c5(t[:3]) for t in centros], [0, c5((170, 225, 245)), c565("#07477a"), c565("#7da9c6")] + [c5(t[3:]) for t in centros]]
+    s = "".join('<text x="%s" y="%s" font-family="Helvetica Neue" font-size="28" font-weight="500" text-anchor="middle" fill="#fff">%s</text>' % (i % 11 * 24 + 12, 24, ch) for i, ch in enumerate("0123456789:"))
+    px = escena.draw('<rect width="320" height="240" fill="#000"/>' + s)
+    cifras = bytes(0 if v < 70 else 3 if v < 165 else 2 for i in range(11) for y in range(DH) for x in range(DW) for v in [px[y + 1][i * 24 + 4 + x][0]])
+    return b"".join(bytes([v >> 8 for v in p] + [v & 255 for v in p]) for p in pals) + bytes(int(v) for v in ind.ravel()) + cifras
+
+
 def glow(x, y, w, h, radius=7):
     """Marco encendido de un widget elegido: una linea azul y dos blancas, con las esquinas redondas. En rectangulos."""
     def depth(i, j):  # a cuantos puntos de la orilla esta, 0 o menos si queda afuera
@@ -349,12 +395,12 @@ def main():
     one, two = tables()
     art = {
         "letras": letras.LETTERS, "signos": letras.CHARS, "fuentes": fonts,
-        "pasos": b64(window_steps()), "menu": b64(menu_tiles()), "apps": b64(app_tiles()), "temas": themes, "tablas": [one, two],
+        "pasos": b64(window_steps()), "menu": b64(menu_tiles()), "apps": b64(app_tiles()), "pomo": b64(pomo_tiles()), "bola": b64(esfera_grande()), "temas": themes, "tablas": [one, two],
         "opciones": [n for _, n in escena.APPS] + [EXIT], "sitios": SPOTS, "nTitulos": len(escena.APPS), "tiras": escena.STRIPS, "lugarMenu": [MX, MY, MW, MH],
         "simbolos": {
             "NFILAS": ROWS, "NPAGS": -(-H // ROWS), "PW": PW, "PH": PH, "TX": escena.TX, "TY": escena.TY, "TW": escena.TW, "TH": escena.TH,
             "FH": letras.FH, "GTAM": tam, "CUADRO": len(letras.LETTERS), "CERO": letras.CHARS.index("0"),
-            "MIX": MX + MF + 2, "MIW": MW - 2 * MF - 4, "MTX": MX + MF + 32, "MROW": MROW, "TILE": TILE, "AW": AW, "AH": AH, "NJUEGOS": len(JUEGOS), "HI": HI, "NFILAM": NROW, "PANILLO": PANILLO,
+            "MIX": MX + MF + 2, "MIW": MW - 2 * MF - 4, "MTX": MX + MF + 32, "MROW": MROW, "TILE": TILE, "AW": AW, "AH": AH, "NJUEGOS": len(JUEGOS), "BOLA": BOLA, "DW": DW, "DH": DH, "HI": HI, "NFILAM": NROW, "PANILLO": PANILLO,
             "C_BODY": c565(BODY), "C_GRIS": c565(GRAY), "C_LIT": c565(LIT), "C_LITB": c565("#6db4dc"), "C_SEG": c565("#d9341c"),
             "C_SELB": c565("#5fb0dc"), "C_AHOB": c565("#e0b545"), "C_SUAVE": c565("#e0ecf4"), "C_HOY": c565("#f08a24"), "C_MANO": c565("#07477a"),
             "C_VERDE": c565("#a9f045"), "C_AMAR": c565("#ffd23f"), "C_ROJO": c565("#ff7a5c"), "C_HUECO": c565("#075084"), "C_LINEA": c565("#cfe0ea"), "C_CIELO": c565("#6fbfe6"), "C_AZUL": c565(BLUE)},

@@ -23,19 +23,25 @@ lo que escribes ──► datos.js ──► armar.js ──► páginas de memo
 | Página | Contenido |
 |---|---|
 | 0 | Programa: lo común, el escritorio, el menú, el calendario y Ajustes |
-| 1 | Programa: lo común otra vez, y Hoy, Horario, Tareas, Pendientes, Notas y Archivos |
-| 2 | Letras |
-| 3 | Pasos de las animaciones |
-| 4 | Menú, letras del teclado, valores para encender la pantalla y el índice de los dibujos sueltos |
-| 5 | Los datos de fábrica |
-| 6 en adelante | Seis páginas por fondo: cinco de la imagen y una de los bordes de la ventana |
+| 1 | Programa: lo común otra vez, y Hoy, Tareas, Pendientes, Notas y Archivos |
+| 2 | Programa: lo común otra vez, y Horario, Pomodoro, el salvapantallas y el sonido |
+| 3 | Letras |
+| 4 | Pasos de las animaciones |
+| 5 | Menú, letras del teclado, valores para encender la pantalla y el índice de los dibujos sueltos |
+| 6 | Los datos de fábrica |
+| 7 | La burbuja grande: sus colores llena y vacía, y los números |
+| 8 en adelante | Seis páginas por fondo: cinco de la imagen y una de los bordes de la ventana |
 | Las últimas | Los dibujos sueltos que no cupieron antes |
 
-Los dibujos sueltos son los iconos seleccionados y los títulos de las ventanas. `armar.js` los acomoda en lo que sobra al final de cada página, del más grande al más chico, y de cada título guarda solo lo que no es igual a la barra de atrás. Así se ahorraron cuatro páginas en la 1.5.0, que ocupa 20 (328 KB). La 1.6.0 ocupa 22 (360 KB). Nada está comprimido, para que no vaya más lenta.
+Los dibujos sueltos son los iconos seleccionados y los títulos de las ventanas. `armar.js` los acomoda en lo que sobra al final de cada página, del más grande al más chico, y de cada título guarda solo lo que no es igual a la barra de atrás. Así se ahorraron cuatro páginas en la 1.5.0, que ocupa 20 (328 KB). La 1.6.0 ocupa 22 (360 KB) y la 1.7.0, 24 (393 KB). Nada está comprimido, para que no vaya más lenta.
 
 En la calculadora van hacia abajo desde la que decida el sistema.
 
-El Z80 solo ve una página de programa a la vez. Por eso lo que todos usan (dibujar, leer el teclado, la hora, los datos) está repetido en las dos, en el mismo lugar: al cambiar de página, el programa sigue corriendo como si nada. En `brisa.asm`, `seccion comun`, `seccion 0` y `seccion 1` dicen a dónde va cada parte, y `ensamblador.js` se detiene si una usa algo que está en la otra.
+El Z80 solo ve una página de programa a la vez. Por eso lo que todos usan (dibujar, leer el teclado, la hora, los datos) está repetido en las tres, en el mismo lugar: al cambiar de página, el programa sigue corriendo como si nada. En `brisa.asm`, `seccion comun`, `seccion 0`, `seccion 1` y `seccion 2` dicen a dónde va cada parte, y `ensamblador.js` se detiene si una usa algo que está en otra. `llama2` llama a una rutina de la tercera página y vuelve.
+
+## Sonido
+
+`sonido.js` comprime una grabación a 4 bits por muestra, y `suena`, en `brisa.asm`, la toca por el puerto de enlace a unas 12 580 muestras por segundo, con dos pulsos por muestra. El ancho de cada pulso es el volumen, y todos los caminos del ciclo duran lo mismo, porque una diferencia se oiría. Brisa no trae grabaciones: `armar` las recibe en `sonidos`, y sin ellas la opción no aparece.
 
 ## Velocidad
 

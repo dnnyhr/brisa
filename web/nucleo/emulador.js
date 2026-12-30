@@ -28,7 +28,8 @@ export class Calc {
     else throw Error("escribe fuera de la RAM en " + a.toString(16));
   }
   out(p, v) {
-    if (p === 0x10) this.idx = (this.idx << 8 | v) & 0xFFFF, this.hi = null;
+    if (p === 0) this.enlace?.(this.t, v & 3 ? 0 : 1);  // el puerto de enlace: 1 es el cable suelto. Quien quiera oírlo pone aquí una función
+    else if (p === 0x10) this.idx = (this.idx << 8 | v) & 0xFFFF, this.hi = null;
     else if (p === 0x11) { if (this.hi === null) this.hi = v; else { this.lcdWrite(this.idx & 255, this.hi << 8 | v); this.hi = null; } }
     else if (p === 1) { const v0 = this.lineas(); for (let i = 0; i < 8; i++) if (!(v0 >> i & 1)) this.baja[i] = this.t + SUBE; this.group = v === 255 ? 255 : this.group & v; }
     else if (p === 6) { this.p6 = v; this.map(); } else if (p === 7) { this.p7 = v; this.map(); } else if (p === 0x0E) { this.pe = v; this.map(); }

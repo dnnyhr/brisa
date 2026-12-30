@@ -128,7 +128,7 @@ test("cabe el máximo de todo", () => {
   for (let i = 0; i < 20; i++) { d.tareas.push({texto: `Tarea con nombre largo ${i}`, fecha: "2027-01-01"}); d.pendientes.push({tipo: `Tipo ${i}`, detalle: `Descripción de algo ${i}`, fecha: "2027-01-01"}); d.notas.push({texto: "i".repeat(999)}); }
   const {limpio, errores} = revisar(d, arte); assert.deepEqual(errores, []); const r = armar(limpio, {programa, arte}); assert.ok(r.bytes.every(n => n <= 16384) && r.bloque.length <= 0x3000, `${r.bytes} ${r.bloque.length}`);
   // Los dibujos sueltos llenan los huecos: ninguna página se pasa, y en la última cabe la firma
-  for (const [D, max] of [[r, 22], [armar(revisar(vacio(), arte).limpio, {programa, arte}), 22]]) assert.ok(D.app.length <= max && D.app.every(p => p.length <= 16384) && D.app.at(-1).length <= 16384 - 70 && D.paginas[D.prog][D.simbolos.cuantas - 0x4000] === D.app.length, D.app.map(p => p.length).join());
+  for (const [D, max] of [[r, 24], [armar(revisar(vacio(), arte).limpio, {programa, arte}), 24]]) assert.ok(D.app.length <= max && D.app.every(p => p.length <= 16384) && D.app.at(-1).length <= 16384 - 70 && D.paginas[D.prog][D.simbolos.cuantas - 0x4000] === D.app.length, D.app.map(p => p.length).join());
 });
 
 test("el ejemplo es válido y la app sin conexión guarda todos los archivos", () => {

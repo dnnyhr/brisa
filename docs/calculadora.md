@@ -33,6 +33,12 @@ Se instaló en la calculadora sin cambiar las notas ni los datos. Falta verla ah
 - **Apps** abre otra aplicación de la calculadora con las llamadas del sistema `_FindAppUp` y `_ExecuteApp`, y deja un gancho (`_SetAppChangeHook`) para que, al salir de ella, el sistema vuelva a Brisa. En el emulador esas llamadas están imitadas, así que falta lo principal: verlo en la calculadora. Si algo sale mal, lo esperable es que se reinicie y pierda la RAM; las notas y las aplicaciones están en el archivo.
 - La foto de fondo cambió de formato, porque lleva los iconos nuevos: al instalar la 1.6.0 hay que enviarla otra vez.
 
+## La 1.7.0, sin instalar
+
+- **Pomodoro** guarda la hora en que termina, no los segundos que lleva, y la lee del reloj de la calculadora. Por eso sigue bien aunque se apague. En la calculadora falta ver que el aviso (dos parpadeos de la luz) se note.
+- **Salvapantallas.** Dibuja la burbuja fila por fila, con el fondo incluido. Falta ver ahí si se mueve suave y cuánta batería gasta.
+- **Sonido.** Brisa puede tocar grabaciones por el puerto de enlace, pero no trae ninguna: la opción solo aparece si quien la arma le da las suyas. No se ha probado en el puerto real.
+
 ## Lo que se comprobó en emuladores
 
 En dos emuladores (el propio y el núcleo de [Wabbitemu](https://github.com/sputt/wabbitemu)), con la aplicación ya firmada:
@@ -48,12 +54,13 @@ Ninguno de los dos lleva el sistema de Texas Instruments: las llamadas que Brisa
 
 | Qué | Cómo |
 |---|---|
-| Páginas de Flash | La primera lleva el encabezado, y ella y la segunda, el programa; las demás, letras e imágenes. En la memoria van hacia abajo, y Brisa averigua al abrir dónde quedó. |
-| Tamaño | Unos 390 KB con los dos fondos incluidos. Tu foto va aparte, en unos 137 KB del archivo. |
-| RAM | E8C0h a F33Bh, y tus datos justo antes (cerca de 1 KB), en la zona libre entre `FPS` y `OPS`. Si no hay sitio, avisa con el error de memoria del sistema y no empieza. |
+| Páginas de Flash | La primera lleva el encabezado, y ella y las dos que siguen, el programa; las demás, letras e imágenes. En la memoria van hacia abajo, y Brisa averigua al abrir dónde quedó. |
+| Tamaño | Unos 393 KB con los dos fondos incluidos. Tu foto va aparte, en unos 137 KB del archivo. |
+| RAM | E8C0h a F3FBh, y tus datos justo antes (cerca de 1 KB), en la zona libre entre `FPS` y `OPS`. Si no hay sitio, avisa con el error de memoria del sistema y no empieza. |
 | Lo que recuerda | Las tareas marcadas, el fondo y los ajustes van en la variable `BrisaAju`. Si está archivada, no la toca. |
 | Notas | Cada una es una variable archivada, de `BrisaNA` a `BrisaNT`. |
-| Reposo | Tras cinco minutos sin teclas se apaga, y al encenderla vuelve a Brisa. Si quitas el encendido directo en Ajustes, sale sola y el sistema la apaga como siempre. |
+| Pomodoro | Lo que lleva, sus minutos, el sonido y si queda siempre encendida van en la variable `BrisaPom`. |
+| Reposo | En horario de clase, con un Pomodoro andando o si está siempre encendida, a los dos minutos sale el salvapantallas. Si no, tras cinco minutos sin teclas se apaga, y al encenderla vuelve a Brisa. Si quitas el encendido directo en Ajustes, sale sola y el sistema la apaga como siempre. |
 
 ## Lo que falta comprobar
 
