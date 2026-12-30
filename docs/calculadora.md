@@ -4,7 +4,7 @@ Brisa corre como aplicación en una TI-84 Plus C Silver Edition real (sistema 4.
 
 ## Lo que ya se comprobó en la calculadora real
 
-- El sistema acepta la aplicación firmada y Brisa se abre y se usa. Se instalaron las versiones 1.2, 1.3, 1.4.0, 1.4.1, 1.4.2 y 1.5.0.
+- El sistema acepta la aplicación firmada y Brisa se abre y se usa. Se instalaron las versiones 1.2, 1.3, 1.4.0, 1.4.1, 1.4.2, 1.5.0 y 1.6.0.
 - Los datos y las notas enviados desde el editor llegan completos: al leerlos de vuelta son iguales. Las tareas marcadas en la calculadora vuelven al editor.
 - Se puede escribir una nota y guardarla: queda en su propia variable y sigue ahí después de reinstalar Brisa.
 - Con un programa de prueba aparte se midieron los comandos de la pantalla (puertos 10h y 11h), el reloj (45h a 48h), los valores con que el sistema deja la pantalla y la memoria, y dónde hay RAM libre.
@@ -26,7 +26,9 @@ Los emuladores ahora imitan las líneas lentas y los rebotes: con el programa an
 
 El programa ahora ocupa dos páginas y las rutinas que dibujan son otras, más rápidas. En los emuladores, más de once mil pantallas salieron idénticas a las de la 1.4.2, sin contar el texto nuevo de la clase. En la calculadora se instaló sin cambiar las notas ni los datos, y se siente mucho más rápida. Falta repasar ahí, una por una, las notas, el apagado con ON y el texto de la clase.
 
-## La 1.6.0, sin instalar todavía
+## La 1.6.0, instalada y sin repasar
+
+Se instaló en la calculadora sin cambiar las notas ni los datos. Falta verla ahí y usarla.
 
 - **Apps** abre otra aplicación de la calculadora con las llamadas del sistema `_FindAppUp` y `_ExecuteApp`, y deja un gancho (`_SetAppChangeHook`) para que, al salir de ella, el sistema vuelva a Brisa. En el emulador esas llamadas están imitadas, así que falta lo principal: verlo en la calculadora. Si algo sale mal, lo esperable es que se reinicie y pierda la RAM; las notas y las aplicaciones están en el archivo.
 - La foto de fondo cambió de formato, porque lleva los iconos nuevos: al instalar la 1.6.0 hay que enviarla otra vez.

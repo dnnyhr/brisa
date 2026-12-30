@@ -9,9 +9,7 @@
 >
 > La 1.4.2 ya se probó ahí: las ventanas abren y cierran limpias con las teclas de la barra, cada toque escribe una sola letra, las notas se guardan y al encenderla vuelve directo a Brisa. Lo que todavía falta comprobar está en [docs/calculadora.md](docs/calculadora.md).
 >
-> Este código ya es la 1.5.0: abre y cierra las ventanas más rápido y dice cuánto le queda a la clase. Ya corre en la calculadora, donde se nota mucho más rápida; en Releases sigue la 1.4.2 mientras se termina de revisar.
->
-> En la rama `siguiente` está la 1.6.0, sin instalar todavía: iconos nuevos, las apps por dentro con acabado de vidrio y la carpeta Apps.
+> Este código ya es la 1.6.0: iconos nuevos, las apps por dentro con acabado de vidrio y la carpeta Apps. Se instaló en la calculadora el 29 de diciembre de 2026, y falta usarla ahí. En Releases sigue la 1.4.2.
 
 ## Qué hace
 
