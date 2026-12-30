@@ -6,7 +6,7 @@ export function h(tag, props = {}, ...hijos) {
   }
   e.append(...hijos.flat(3).filter(x => x !== null && x !== undefined && x !== false)); return e;
 }
-export const orbe = (cual, tam = 28) => h("img", {src: `marca/orbe-${cual}.svg`, alt: "", width: tam, height: tam});
+export const icono = (cual, tam = 28) => h("img", {src: `marca/icono-${cual}.svg`, alt: "", width: tam, height: tam});
 export const hoy = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 export function cuanto(fecha) {
   const n = Math.round((Date.parse(fecha) - Date.parse(hoy())) / 864e5); if (isNaN(n)) return "";

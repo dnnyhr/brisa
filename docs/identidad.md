@@ -14,9 +14,9 @@
 | `nombre.svg` | El nombre solo, con la gota como punto de la i |
 | `icono.svg` | Icono de la app |
 | `paisaje.svg` | Colinas dibujadas |
-| `orbe-*.svg` | Un icono redondo por sección, los mismos de la calculadora |
+| `icono-*.svg` | Un icono por sección, los mismos de la calculadora |
 
-Están en `web/marca` y salen todos de `arte/marca.py`.
+Están en `web/marca` y salen todos de `arte/marca.py`. Los iconos se dibujan en `arte/objetos.py`: objetos de vidrio, metal y papel con luz suave, sin contornos gruesos, y en el escritorio llevan la flecha de acceso directo.
 
 ## Colores
 

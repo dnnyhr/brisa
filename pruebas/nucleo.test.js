@@ -56,7 +56,7 @@ test("el ensamblador produce los bytes del Z80 y rechaza lo que no conoce", () =
   // La misma foto, metida en el programa como un fondo más, sirve de referencia
   test("la foto enviada se ve idéntica en todas las pantallas, esté donde esté en la Flash", () => {
     const rgb = Uint8Array.from({length: 230400}, (_, i) => { const x = Math.floor(i / 3) % 320, y = Math.floor(i / 960); return [x * .8, y, (x ^ y) & 255][i % 3]; }), f = {nombre: "Gato", ...fondoDeFoto(rgb, arte)}, foto = empacarFoto(f, arte), otra = empacarFoto({...f, paginas: f.paginas.map(p => p.map(v => 254 - v))}, arte);
-    const l = lee("pruebas/datos.json"), dentro = armar(l, {programa, arte: {...arte, temas: [arte.temas[0], f]}, fondo: "Gato"}), fuera = armar(l, {programa, arte, fondo: "Gato"}), sin = pasea(fuera);
+    const l = lee("pruebas/datos.json"), dentro = armar(l, {programa, arte: {...arte, temas: [arte.temas[0], {...f, paginas: f.paginas.slice(0, -1), titulos: f.paginas.at(-1)}]}, fondo: "Gato"}), fuera = armar(l, {programa, arte, fondo: "Gato"}), sin = pasea(fuera);
     const teclas = ["ArrowRight", "ArrowDown", "Enter", "ArrowDown", "Escape", "ArrowLeft", "Enter", "ArrowUp", "Escape", "F2", "Escape", "F1", "ArrowDown", "Escape", "m", "ArrowDown", "Escape"];
     const anda = (D, antes) => { const c = abre(D, antes), fotos = [], idle = () => { do c.step(); while (c.pc !== D.espera); }; for (const k of teclas) { c.keys.add(TECLAS[k]); idle(); c.keys.clear(); idle(); fotos.push(c.lcd.slice()); } return fotos; }, bien = anda(dentro);
     for (const p of [0x20, 0x7C, 0x90]) assert.ok(iguales(anda(fuera, c => c.ponFoto(foto, p)), bien), `con animaciones, desde la página ${p.toString(16)}`);
@@ -109,7 +109,7 @@ test("los respaldos: formato anterior, basura y datos raros", () => {
 
 test("una foto se vuelve un fondo que Brisa puede usar", () => {
   const rgb = new Uint8Array(230400).map((_, i) => (i * 7 + (i >> 9)) & 255), t = {nombre: "Foto", ...fondoDeFoto(rgb, arte)};
-  assert.equal(t.paleta.length, 256); assert.deepEqual(t.paginas.map(p => p.length), arte.temas[0].paginas.map(p => p.length)); assert.throws(() => fondoDeFoto(new Uint8Array(3), arte));
+  assert.equal(t.paleta.length, 256); assert.deepEqual(t.paginas.map(p => p.length), [...arte.temas[0].paginas, arte.temas[0].titulos].map(p => p.length)); assert.throws(() => fondoDeFoto(new Uint8Array(3), arte));
   const {trozos} = empacarFoto(t, arte); assert.equal(trozos.length, 19); assert.deepEqual(trozos.map(x => x.nombre).sort(), trozos.map(x => x.nombre)); assert.ok(trozos.every(x => x.nombre.length <= 8 && x.datos.length <= 8197));
   assert.deepEqual(t.paginas.map((_, k) => [...trozos[2 * k].datos.slice(5), ...trozos[2 * k + 1].datos.slice(5)]), t.paginas.map(p => [...p]));
   assert.deepEqual(armar(revisar(vacio(), arte).limpio, {programa, arte, fondo: "Foto"}).temas, ["Paisaje", "Noche"], "la foto no va en el programa");
@@ -127,7 +127,7 @@ test("cabe el máximo de todo", () => {
   for (let i = 0; i < 20; i++) { d.tareas.push({texto: `Tarea con nombre largo ${i}`, fecha: "2027-01-01"}); d.pendientes.push({tipo: `Tipo ${i}`, detalle: `Descripción de algo ${i}`, fecha: "2027-01-01"}); d.notas.push({texto: "i".repeat(999)}); }
   const {limpio, errores} = revisar(d, arte); assert.deepEqual(errores, []); const r = armar(limpio, {programa, arte}); assert.ok(r.bytes.every(n => n <= 16384) && r.bloque.length <= 0x3000, `${r.bytes} ${r.bloque.length}`);
   // Los dibujos sueltos llenan los huecos: ninguna página se pasa, y en la última cabe la firma
-  for (const [D, max] of [[r, 21], [armar(revisar(vacio(), arte).limpio, {programa, arte}), 20]]) assert.ok(D.app.length <= max && D.app.every(p => p.length <= 16384) && D.app.at(-1).length <= 16384 - 70 && D.paginas[D.prog][D.simbolos.cuantas - 0x4000] === D.app.length, D.app.map(p => p.length).join());
+  for (const [D, max] of [[r, 22], [armar(revisar(vacio(), arte).limpio, {programa, arte}), 22]]) assert.ok(D.app.length <= max && D.app.every(p => p.length <= 16384) && D.app.at(-1).length <= 16384 - 70 && D.paginas[D.prog][D.simbolos.cuantas - 0x4000] === D.app.length, D.app.map(p => p.length).join());
 });
 
 test("el ejemplo es válido y la app sin conexión guarda todos los archivos", () => {

@@ -1,4 +1,4 @@
-import {$, h, orbe, hoy, cuanto} from "./util.js";
+import {$, h, icono, hoy, cuanto} from "./util.js";
 import {abrirArte} from "../nucleo/arte.js";
 import {armar, claveDe, empacar, empacarFoto} from "../nucleo/armar.js";
 import {leerDocumento, revisar, vacio, limpiarTexto, limpiarNota, fechaValida, TOPES, TIPOS} from "../nucleo/datos.js";
@@ -103,7 +103,7 @@ const VISTAS = {
     return [cabeza("Pendientes", doc.pendientes.length ? "El más cercano aparece en tu escritorio, con los días que faltan." : "Pruebas, trabajos, exposiciones, eventos: anota el primero y Brisa contará los días."),
       agregar(doc.pendientes, "detalle", {ejemplo: "Materia o descripción", boton: "Agregar", tope: TOPES.pendientes, conLista: true, tipos}),
       h("datalist", {id: "tipos"}, tipos.map(value => h("option", {value}))),
-      h("ul", {className: "lista con-tipo"}, porFecha(doc.pendientes).map(([x, i]) => h("li", {className: x.fecha < hoy() ? "pasado" : ""}, orbe("pendientes", 24),
+      h("ul", {className: "lista con-tipo"}, porFecha(doc.pendientes).map(([x, i]) => h("li", {className: x.fecha < hoy() ? "pasado" : ""}, icono("pendientes", 24),
         entrada(x, "tipo", `pendientes|${i}|tipo`, {ariaLabel: "Tipo", list: "tipos", maxLength: 20}), entrada(x, "detalle", `pendientes|${i}|detalle`, {ariaLabel: "Materia o descripción", list: "materias", maxLength: 80}), plazo(x.fecha),
         entrada(x, "fecha", `pendientes|${i}|fecha`, {type: "date", ariaLabel: "Fecha"}), quitar(`${x.tipo} ${x.detalle}`, () => cambiar(() => doc.pendientes.splice(i, 1), `Quité «${[x.tipo, x.detalle].filter(Boolean).join(": ")}».`)), h("p", {className: "error", "data-errores": `pendientes|${i}`}))))];
   },
@@ -119,7 +119,7 @@ const VISTAS = {
   },
   fondos: () => {
     const quedan = TOPES.fotos - doc.fotos.length, archivo = h("input", {type: "file", accept: "image/*,.heic", onchange: e => subir(e.target.files[0])});
-    const zona = h("label", {className: "subir"}, archivo, orbe("fondos", 40), h("strong", {}, "Agregar una foto"), h("span", {}, `Haz clic o arrástrala aquí. ${quedan === 1 ? "Cabe 1 más" : `Caben ${quedan} más`}.`));
+    const zona = h("label", {className: "subir"}, archivo, icono("fondos", 40), h("strong", {}, "Agregar una foto"), h("span", {}, `Haz clic o arrástrala aquí. ${quedan === 1 ? "Cabe 1 más" : `Caben ${quedan} más`}.`));
     zona.ondragover = e => { e.preventDefault(); zona.classList.add("encima"); }; zona.ondragleave = () => zona.classList.remove("encima"); zona.ondrop = e => { e.preventDefault(); zona.classList.remove("encima"); subir(e.dataTransfer.files[0]); };
     return [cabeza("Fondos", "El que elijas aparece al abrir Brisa. Una foto tarda más en enviarse que los demás datos, y la calculadora guarda una a la vez."),
       h("div", {className: "galeria"}, [...arte.temas, ...doc.fotos].map(t => {
@@ -172,7 +172,7 @@ async function importar(archivo) {
 // ---------------------------------------------------------------- Dibujar
 function dibujar() {
   document.body.style.backgroundImage = doc.paisaje ? `url(${doc.paisaje === "dibujo" ? "marca/paisaje.svg" : doc.paisaje})` : "";
-  $("nav").replaceChildren(...SECCIONES.map(([k, t, o]) => h("button", {type: "button", "aria-current": k === seccion ? "page" : undefined, onclick: () => ir(k)}, orbe(o), h("span", {}, t))));
+  $("nav").replaceChildren(...SECCIONES.map(([k, t, o]) => h("button", {type: "button", "aria-current": k === seccion ? "page" : undefined, onclick: () => ir(k)}, icono(o), h("span", {}, t))));
   const ejemplo = doc.ejemplo && !["fondos", "general"].includes(seccion) ? h("div", {className: "ejemplo"}, h("p", {}, "Estos datos son de ejemplo, para que veas cómo queda."), h("button", {type: "button", onclick: () => cambiar(deCero, "Quité los ejemplos.")}, "Empezar con lo mío")) : null;
   $("vista").replaceChildren(...[ejemplo, ...VISTAS[seccion]().flat()].filter(Boolean)); $("vista").className = seccion;
   $("materias").replaceChildren(...[...new Set([...doc.horario].map(x => limpiarTexto(x.materia)))].filter(Boolean).sort((a, b) => a.localeCompare(b, "es")).map(value => h("option", {value})));

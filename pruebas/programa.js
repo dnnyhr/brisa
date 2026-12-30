@@ -203,6 +203,7 @@ if (!datos.pendientes.length) {
 
 // Calendario, widget de la clase, teclas F1 a F5, bateria y encendido
 {
+  const franja = D.simbolos.B_TABS - 0x4000 + 2, azulHoy = D.paginas[D.prog][franja] | D.paginas[D.prog][franja + 1] << 8;  // el segundo renglón de la franja azul
   let mal = "", ok = true;
   for (const iso of ["2026-12-28T10:41:00", "1997-01-01T12:00:00", "2028-02-29T09:00:00", "2099-12-31T23:00:00", "2027-08-01T10:00:00"]) {
     const m = machine(iso), c = m.c; for (let k = 0; k < 3; k++) m.press("ArrowRight"); const base = c.lcd.slice(); m.press("Enter"); if (iso.startsWith("2026")) save(c, "calendario");
@@ -212,7 +213,7 @@ if (!datos.pendientes.length) {
       const n = a * 12 + me + d, sale = n < 1997 * 12 || n > 2099 * 12 + 11; m.press(k); if (!sale) { a = Math.floor(n / 12); me = n % 12; }
       if (!same(m.log, sale ? [] : quiere())) mal ||= `${iso} ${k} ${a}-${me + 1} ${JSON.stringify(m.log)}`;
       // la columna de cada numero y la raya de los dias con algo pendiente
-      const seen = (x, y) => c.lcd[y * 320 + x], w = new Date(Date.UTC(a, me, 1)).getUTCDay() + 6; for (let q = 0; !sale && q < quiere().length - 10; q++) { const col = (w + q) % 7, fila = Math.floor((w % 7 + q) / 7), f = `${a}-${String(me + 1).padStart(2, "0")}-${String(q + 1).padStart(2, "0")}`, raya = seen(76 + 26 * col, 77 + 18 * fila) === arte.simbolos.C_HOY; if (raya !== datos.pendientes.some(p => p.fecha === f)) mal ||= "raya " + f; if (seen(71 + 26 * col, 62 + 18 * fila) === arte.simbolos.C_TABS !== (f === iso.slice(0, 10))) mal ||= "hoy " + f; }
+      const seen = (x, y) => c.lcd[y * 320 + x], w = new Date(Date.UTC(a, me, 1)).getUTCDay() + 6; for (let q = 0; !sale && q < quiere().length - 10; q++) { const col = (w + q) % 7, fila = Math.floor((w % 7 + q) / 7), f = `${a}-${String(me + 1).padStart(2, "0")}-${String(q + 1).padStart(2, "0")}`, raya = seen(76 + 26 * col, 77 + 18 * fila) === arte.simbolos.C_HOY; if (raya !== datos.pendientes.some(p => p.fecha === f)) mal ||= "raya " + f; if (seen(71 + 26 * col, 62 + 18 * fila) === azulHoy !== (f === iso.slice(0, 10))) mal ||= "hoy " + f; }
     }
     m.press(iso.startsWith("1997") ? "Enter" : "Escape"); ok &&= c.lcd.every((v, i) => v === base[i]) && m.v("sel") === 6 && c.sp === 0xFFEE;
   }

@@ -26,6 +26,11 @@ Los emuladores ahora imitan las líneas lentas y los rebotes: con el programa an
 
 El programa ahora ocupa dos páginas y las rutinas que dibujan son otras, más rápidas. En los emuladores, más de once mil pantallas salieron idénticas a las de la 1.4.2, sin contar el texto nuevo de la clase. En la calculadora se instaló sin cambiar las notas ni los datos, y se siente mucho más rápida. Falta repasar ahí, una por una, las notas, el apagado con ON y el texto de la clase.
 
+## La 1.6.0, sin instalar todavía
+
+- **Apps** abre otra aplicación de la calculadora con las llamadas del sistema `_FindAppUp` y `_ExecuteApp`, y deja un gancho (`_SetAppChangeHook`) para que, al salir de ella, el sistema vuelva a Brisa. En el emulador esas llamadas están imitadas, así que falta lo principal: verlo en la calculadora. Si algo sale mal, lo esperable es que se reinicie y pierda la RAM; las notas y las aplicaciones están en el archivo.
+- La foto de fondo cambió de formato, porque lleva los iconos nuevos: al instalar la 1.6.0 hay que enviarla otra vez.
+
 ## Lo que se comprobó en emuladores
 
 En dos emuladores (el propio y el núcleo de [Wabbitemu](https://github.com/sputt/wabbitemu)), con la aplicación ya firmada:

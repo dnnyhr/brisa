@@ -31,7 +31,7 @@ lo que escribes ──► datos.js ──► armar.js ──► páginas de memo
 | 6 en adelante | Seis páginas por fondo: cinco de la imagen y una de los bordes de la ventana |
 | Las últimas | Los dibujos sueltos que no cupieron antes |
 
-Los dibujos sueltos son los iconos seleccionados y los títulos de las ventanas. `armar.js` los acomoda en lo que sobra al final de cada página, del más grande al más chico, y de cada título guarda solo lo que no es igual a la barra de atrás. Así Brisa ocupa 20 páginas (328 KB) en vez de 24, y no va más lenta: nada está comprimido.
+Los dibujos sueltos son los iconos seleccionados y los títulos de las ventanas. `armar.js` los acomoda en lo que sobra al final de cada página, del más grande al más chico, y de cada título guarda solo lo que no es igual a la barra de atrás. Así se ahorraron cuatro páginas en la 1.5.0, que ocupa 20 (328 KB). La 1.6.0 ocupa 22 (360 KB). Nada está comprimido, para que no vaya más lenta.
 
 En la calculadora van hacia abajo desde la que decida el sistema.
 
@@ -41,12 +41,14 @@ El Z80 solo ve una página de programa a la vez. Por eso lo que todos usan (dibu
 
 Casi todo el tiempo se va en mandar puntos a la pantalla, de uno en uno. Las rutinas que lo hacen (`caja`, `linea` y `letra`) están desenrolladas y guardan los colores en registros. `linea` lee la imagen con el puntero de la pila, dos puntos por instrucción; se puede porque las interrupciones están apagadas.
 
-| En el emulador, a 15 MHz | 1.4.2 | 1.5.0 |
-|---|---|---|
-| Abrir Horario | 0,50 s | 0,29 s |
-| Abrir Tareas | 0,71 s | 0,39 s |
-| Cerrar una ventana | 0,57 a 0,60 s | 0,39 a 0,41 s |
-| Mostrar una letra | 0,03 s | 0,02 s |
+| En el emulador, a 15 MHz | 1.4.2 | 1.5.0 | 1.6.0 |
+|---|---|---|---|
+| Abrir Horario | 0,50 s | 0,29 s | 0,31 s |
+| Abrir Tareas | 0,71 s | 0,39 s | 0,44 s |
+| Cerrar una ventana | 0,57 a 0,60 s | 0,39 a 0,41 s | 0,41 s (Tareas) |
+| Mostrar una letra | 0,03 s | 0,02 s | sin medir |
+
+Lo que la 1.6.0 pierde al abrir se va en las franjas de vidrio: `grad` pinta un color por renglón, y `letra` cambia el fondo y la orilla de la letra en cada renglón (`tono`) para que el texto se funda con la franja.
 
 ## Límites
 

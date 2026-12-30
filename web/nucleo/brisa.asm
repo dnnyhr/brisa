@@ -604,12 +604,9 @@ apps:   call marco
         @t NEG 18 40 "No hay más apps"
         @t TXT 18 60 "Las que instales salen aquí."
         jp ab1
-ap0:    call deJ                ; sus colores, a la RAM
-        ex de,hl
-        ld de,APAL
-        ld bc,512
-        ldir
-        @t GRI 18 178 "Flechas: elegir     ENTER: abrir"
+ap0:    call coloresJ
+        call detalle
+        @t PIE 18 178 "Flechas: elegir     ENTER: abrir"
 ap1:    ld a,(tope)
         ld b,8
 ap2:    ld hl,napp
@@ -686,18 +683,6 @@ ficA:   ld l,a                  ; hl = nombre de la app A
         add hl,hl
         ld de,ALIS
         add hl,de
-        ret
-deJ:    ld hl,JUEGOS            ; pone la pagina de los dibujos de las apps; de = lugar, a = pagina
-        ld a,MENUP
-        call pagina
-        ld a,(hl)
-        inc hl
-        ld e,(hl)
-        inc hl
-        ld d,(hl)
-        push af
-        call pagina
-        pop af
         ret
 
 ; Pregunta al sistema que apps hay, menos esta
@@ -778,6 +763,7 @@ cz2:    ld (ayy),a
         jr nz,cz3
         ld de,C_LITB
         call caja
+        call redondea
         ld hl,rx
         inc (hl)                ; las casillas empiezan en 17, 89, 161 y 233: no pasa de 255
         ld hl,ry
@@ -828,16 +814,13 @@ cz4:    push bc
         add a,b
         inc a
         ld b,a
-        call deJ
-        push af
         ld hl,512-(AW*AH)
-        add hl,de
         ld de,AW*AH
 cz5:    add hl,de
         djnz cz5
-        ld de,(axx)
         push hl
-        ld hl,10
+        ld hl,(axx)
+        ld de,10
         add hl,de
         ld (rx),hl
         ld hl,AW
@@ -847,19 +830,8 @@ cz5:    add hl,de
         ld (ry),a
         ld a,AH
         ld (rh),a
-        pop de
-        ld a,(pal)
-        ld b,a
-        pop af
-        push bc
-        call paginaT
-        ld a,APAL/256
-        ld (pal),a
-        call pega
-        pop bc
-        ld a,b
-        ld (pal),a
-        ret
+        pop hl
+        jp pintaJ
 PACMAN: db 80,97,99,77,97,110,32,32
 SOLITA: db 83,111,108,105,116,97,105,114
 ; buf = el nombre hl, de las letras del sistema a las de Brisa, sin espacios al final y sin pasarse de la casilla
@@ -929,7 +901,16 @@ ab1:    call espera
 hoy:    call marco
         jr ho0
 ho1:    call cuerpo
-ho0:
+ho0:    ld hl,11
+        ld (rx),hl
+        ld hl,298
+        ld (rw),hl
+        ld a,34
+        ld (ry),a
+        ld a,40
+        ld (rh),a
+        ld hl,B_SAL
+        call grad
         call nuevo
         ld a,(hr)
         @s "Buenas noches"
@@ -945,7 +926,7 @@ ho0:
 ho2:    call pon
         ld hl,(pnom)
         call pon
-        @p NEG 18 36
+        @p SAL 18 36
         call vuelca
         call fecha
         call nuevo
@@ -963,18 +944,36 @@ ho2:    call pon
         ld hl,MESLARGO
         call tabla
         call pon
-        @p GRI 18 53
+        @p FEC 18 53
         call vuelca
-        @c 18 73 284 1 #cfe0ea
-        @c 18 81 4 32 #f08a24
-        @c 18 119 4 32 #58b31f
-        @c 18 157 4 32 #d9455f
+        @c 48 114 254 1 #e0ecf4
+        @c 48 152 254 1 #e0ecf4
+        call coloresJ           ; los iconos de sus tres partes
+        ld hl,17
+        ld (rx),hl
+        ld hl,HI
+        ld (rw),hl
+        ld a,l
+        ld (rh),a
+        ld a,83
+        ld hl,AW*AH*6+512
+hoI:    ld (ry),a
+        push af
+        push hl
+        call pintaJ
+        pop hl
+        ld de,HI*HI
+        add hl,de
+        pop af
+        add a,38
+        cp 83+114
+        jr c,hoI
         call proxima            ; clase
         ld a,(pj)
         cp 0FFh
         jr nz,ho3
-        @t AZU 30 79 "Clases"
-        @t TXT 30 96 "No tienes clases guardadas"
+        @t AZU 48 79 "Clases"
+        @t TXT 48 96 "No tienes clases guardadas"
         jr ho4
 ho3:    call nuevo
         call cuando
@@ -983,9 +982,9 @@ ho3:    call nuevo
         ld a,8
         call campo
         call pon
-        @p AZU 30 79
+        @p AZU 48 79
         call vuelca
-        @p NEG 30 96
+        @p NEG 48 96
         ld a,4
         call campo
         call texto
@@ -997,8 +996,8 @@ ho4:    call pendientes         ; tareas
         ld a,(tn)
         or a
         jr nz,ho5
-        @t AZU 30 117 "Tareas"
-        @t TXT 30 134 "Todo listo"
+        @t AZU 48 117 "Tareas"
+        @t TXT 48 134 "Todo listo"
         jr ho7
 ho5:    call nuevo
         ld a,(tn)
@@ -1009,9 +1008,9 @@ ho5:    call nuevo
         jr nz,ho6
         @s " tarea por hacer"
 ho6:    call pon
-        @p AZU 30 117
+        @p AZU 48 117
         call vuelca
-        @p NEG 30 134
+        @p NEG 48 134
         ld hl,(tp)
         call apunta
         call texto
@@ -1025,17 +1024,17 @@ ho7:    call examen
         ld a,(eh)
         or a
         jr nz,ho8
-        @t AZU 30 155 "Pendientes"
-        @t TXT 30 172 "Ninguno por ahora"
+        @t AZU 48 155 "Pendientes"
+        @t TXT 48 172 "Ninguno por ahora"
         jr ho9
 ho8:    call nuevo
         call tipoP
         @s " "
         call pon
         call faltan
-        @p AZU 30 155
+        @p AZU 48 155
         call vuelca
-        @p NEG 30 172
+        @p NEG 48 172
         ld a,4
         call campoP
         call texto
@@ -1082,13 +1081,15 @@ hr4:    ld (rx),hl
         ld b,a
         ld a,(hd)
         cp b
-        ld de,C_TABN
+        ld de,B_TABN
         ld hl,E_TABN
         jr nz,hr5
-        ld de,C_TABS
+        ld de,B_TABS
         ld hl,E_TABS
 hr5:    push hl
-        call caja
+        ex de,hl
+        call grad
+        call redondea
         ld a,(it)               ; raya bajo el dia de hoy
         ld b,a
         ld a,(ds)
@@ -1146,7 +1147,7 @@ hr8:    ld hl,E_TXT             ; estilos de la fila
         jr nc,hr9
         ld hl,E_TXTA            ; la clase que va ahora se resalta
         ld (e1),hl
-        ld hl,E_NEGA
+        ld hl,E_TXTA
         ld (e2),hl
         ld hl,E_GRIA
         ld (e3),hl
@@ -1158,8 +1159,9 @@ hr8:    ld hl,E_TXT             ; estilos de la fila
         ld (ry),a
         ld a,18
         ld (rh),a
-        ld de,C_AHORA
-        call caja
+        ld hl,B_AHO
+        ld de,C_AHOB
+        call resa1
 hr9:    ld hl,(e1)
         call estilo
         ld de,18
@@ -1183,6 +1185,17 @@ hr9:    ld hl,(e1)
         ld a,6
         call campo
         call texto
+        ld hl,18                ; raya entre clase y clase
+        ld (rx),hl
+        ld hl,284
+        ld (rw),hl
+        ld a,(fy)
+        add a,18
+        ld (ry),a
+        ld a,1
+        ld (rh),a
+        ld de,C_SUAVE
+        call caja
         ld hl,(pp)
         ld de,12
         add hl,de
@@ -1233,7 +1246,8 @@ tareas: call marco
         @t NEG 18 40 "No tienes tareas"
         @t TXT 18 60 "Agrégalas en el editor de la computadora."
         jp ab1
-ta1:    @t GRI 18 178 "ENTER: marcar o desmarcar"
+ta1:    call detalle
+        @t PIE 18 178 "ENTER: marcar o desmarcar"
         xor a
         ld (hd),a
         ld (tope),a
@@ -1262,7 +1276,7 @@ hecha:  ld a,(it)               ; a = marca de la tarea it, hl = donde esta
         ld a,(hl)
         ret
 encTar: call pendientes
-        ld hl,E_NEG
+        ld hl,E_CAB
         call estilo
         call nuevo
         ld a,(tn)
@@ -1318,13 +1332,8 @@ ft1:    ld de,18
         ld (ry),a
         ld a,1
         ld (rh),a
-        ld a,(it)
-        ld hl,hd
-        cp (hl)
         ld de,C_GRIS
-        jr nz,ft2
-        ld de,0FFFFh
-ft2:    call caja
+        call caja
 ft3:    ld de,262
         call enfila
         call fichaT
@@ -1431,14 +1440,24 @@ PANEL:  db 2
 ; Dibuja el mes que empieza en cald. Deja en cdi el primer dia del siguiente
 mes:    ld hl,PANEL
         call cajas
-        @t GRI 74 20 "<"
-        @t GRI 238 20 ">"
+        ld hl,PX+2
+        ld (rx),hl
+        ld hl,PWI-4
+        ld (rw),hl
+        ld a,PY+2
+        ld (ry),a
+        ld a,22
+        ld (rh),a
+        ld hl,B_CAB
+        call grad
+        @t CABG 74 16 "<"
+        @t CABG 238 16 ">"
         ld hl,(cald)
         ld (cdi),hl
         call fechaDe
         ld a,(ms)
         ld (cmes),a
-        ld hl,E_AZU
+        ld hl,E_CABA
         call estilo
         call nuevo
         ld a,(ms)
@@ -1450,7 +1469,7 @@ mes:    ld hl,PANEL
         call ponA
         ld hl,buf
         ld de,160
-        ld a,20
+        ld a,16
         call centro
         ld hl,E_GRI
         call estilo
@@ -1501,8 +1520,9 @@ cm3:    push hl
         ld (ry),a
         ld a,18
         ld (rh),a
-        ld de,C_TABS
-        call caja
+        ld hl,B_TABS
+        call grad
+        call redondea
         ld hl,E_TABS
 cm4:    call estilo
         call nuevo
@@ -1721,10 +1741,10 @@ encP:   ld a,(hd)               ; arriba, la fecha del elegido; abajo, su descri
         @s " de "
         call pon
         call ponA
-        @p NEG 18 36
+        @p CAB 18 36
         call vuelca
-        @c 14 178 292 16 #f7fcff
-        @p GRI 18 178
+        call detalle
+        @p PIE 18 178
         ld a,4
         call campoP
         jp texto
@@ -1757,7 +1777,8 @@ ar1:    xor a
         @t TXT 18 78 "Lo que escribas en Notas se guarda aquí."
         jp ab1
 ar2:    call ajustaL
-        @t GRI 18 178 "ENTER: abrir     DEL: borrar"
+        call detalle
+        @t PIE 18 178 "ENTER: abrir     DEL: borrar"
         call listaN
 ar6:    cp 5
         jp z,ar9
@@ -1828,7 +1849,8 @@ ar8:    xor a                   ; borrar: primero pregunta
         ld a,(ncas)
         call titulo
         call vuelca
-        @t GRI 18 178 "ENTER: borrar     CLEAR: conservar"
+        call detalle
+        @t PIE 18 178 "ENTER: borrar     CLEAR: conservar"
         call esperaE
         cp 6
         jr nz,arG
@@ -1872,8 +1894,8 @@ aL2:    ld hl,tope
         ret nc
         ld (hl),a
         ret
-encab0: @c 14 35 292 18 #f7fcff
-encN:   @p NEG 18 36
+encab0: call cinta
+encN:   @p CAB 18 36
         ld a,(nmod)
         or a
         @s "Calculadora  >  Notas"
@@ -2110,7 +2132,8 @@ gS3:    ld a,(nmod)
         ld (ln),a
         or a
         jr z,gS5
-        @t GRI 18 178 "ENTER: borrar     CLEAR: volver"
+        call detalle
+        @t PIE 18 178 "ENTER: borrar     CLEAR: volver"
         call listaN
         push af
         xor a
@@ -2275,8 +2298,8 @@ mete:   ld b,a
         or a
         sbc hl,de
         jr nz,mt1
-        call banda
-        @t GRI 18 178 "La nota está llena"
+        call detalle
+        @t PIE 18 178 "La nota está llena"
         jp nk1
 mt1:    push bc
         call quitaC
@@ -2410,15 +2433,13 @@ nkY:    call mismoT
         call nz,pintaT
 nkZ:    jp nk0
 ; Pie: como estan las letras
-banda:  @c 14 178 292 16 #f7fcff
-        ret
-pieN:   call banda
-        @p AZU 18 178
+pieN:   call detalle
+        @p PIEA 18 178
         ld a,(nmay)
         ld hl,MODOS
         call tabla
         call texto
-        @t GRI 56 178 "ALPHA: cambiar     2ND: acentos"
+        @t PIE 56 178 "ALPHA: cambiar     2ND: acentos"
         ret
 antesN: ld hl,RENG              ; anota como estaban los renglones
         ld de,RENA
@@ -2971,20 +2992,19 @@ fila1:  ld (it),a
         ld a,(it)
         ld hl,hd
         cp (hl)
-        ld de,C_BODY
-        ld hl,E_TXT
         jr nz,fi1
-        ld de,C_TABS
-        ld hl,E_TABS
-fi1:    push hl
+        call resalta
+        ld hl,E_SEL
+        jr fi2
+fi1:    ld de,C_BODY
         call caja
-        pop hl
-        call estilo
+        ld hl,E_TXT
+fi2:    call estilo
         ld hl,(lfn)
         jp (hl)
-encab:  @c 14 35 292 18 #f7fcff
+encab:  call cinta
         call en1
-        ld hl,E_GRI             ; flechas si hay mas arriba o abajo
+        ld hl,E_CABG            ; flechas si hay mas arriba o abajo
         call estilo
         ld a,(tope)
         or a
@@ -3018,8 +3038,10 @@ ajustes:
         jr aj0
 aj1:    call cuerpo
 aj0:
-        @t NEG 18 36 "Fondo de pantalla"
-        @t GRI 18 178 "Flechas: elegir    ENTER: usar"
+        call cinta
+        @t CAB 18 36 "Fondo de pantalla"
+        call detalle
+        @t PIE 18 178 "Flechas: elegir    ENTER: usar"
         xor a
 aj2:    ld (it),a
         ld b,a
@@ -3039,7 +3061,7 @@ aj5:    ld (fy),a
         ld a,(hd)
         cp b
         jr nz,aj6
-        ld hl,E_TABS
+        ld hl,E_SEL
         ld (e1),hl
         ld hl,14
         ld (rx),hl
@@ -3049,8 +3071,7 @@ aj5:    ld (fy),a
         ld (ry),a
         ld a,17
         ld (rh),a
-        ld de,C_TABS
-        call caja
+        call resalta
 aj6:    ld hl,(e1)
         call estilo
         ld de,24
@@ -3989,9 +4010,9 @@ glifo:  ld l,a                  ; hl = dibujo de la letra A, con su pagina puest
         jp apunta
 
 letra:  call glifo
-        ld a,(est+1)
-        or a
-        jr z,lt1
+        ld a,(est+1)            ; 0 sobre un color liso, 1 sobre la imagen de fondo, 2 sobre una franja
+        dec a
+        jr nz,lt1
         ld de,gbuf              ; sobre la imagen de fondo: se copia a la RAM, porque la pagina hace falta para el fondo
         ld bc,GTAM
         ldir
@@ -4027,8 +4048,8 @@ cabe:
         ld hl,(est+4)
         exx
         ld a,(est+1)
-        or a
-        jp nz,sobre
+        dec a
+        jp z,sobre
 
         ld a,(rw)               ; sobre un color liso, en grupos de cuatro puntos: 0 fondo, 1 orilla, 2 y 3 letra
         ld b,a
@@ -4040,8 +4061,12 @@ cabe:
         and 63
         ld (gent),a
         ld de,(est+2)
+        ld (gtab),de
         ld hl,(gp)
-le1:    ld a,(gent)
+le1:    ld a,(est+1)
+        or a
+        call nz,tono
+        ld a,(gent)
         or a
         jr z,le5
         ld b,a
@@ -4096,6 +4121,26 @@ lm#:    exx
         exx
         jr lv#
         fin
+
+tono:   push hl                 ; los colores de esta fila de la franja: fondo y orilla de la letra
+        ld hl,(gtab)
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
+        inc hl
+        ld a,(hl)
+        inc hl
+        exx
+        ld l,a
+        exx
+        ld a,(hl)
+        inc hl
+        exx
+        ld h,a
+        exx
+        ld (gtab),hl
+        pop hl
+        ret
 
 sobre:  ld a,(ry)               ; sobre la imagen de fondo
         ld (cy),a
@@ -4375,6 +4420,158 @@ an3:    pop hl
         pop bc
         djnz an1
         ret
+; Los dibujos de las apps y los de Hoy llevan sus propios colores, que se copian a la RAM
+coloresJ:
+        call deJ
+        ex de,hl
+        ld de,APAL
+        ld bc,512
+        ldir
+        ret
+pintaJ: push hl                 ; el que empieza en hl, en rx, ry, rw, rh
+        call deJ
+        pop hl
+        add hl,de
+        ex de,hl
+        ld b,a
+        ld a,(pal)
+        push af
+        ld a,b
+        call paginaT
+        ld a,APAL/256
+        ld (pal),a
+        call pega
+        pop af
+        ld (pal),a
+        ret
+deJ:    ld hl,JUEGOS            ; pone la pagina de los dibujos de las apps; de = lugar, a = pagina
+        ld a,MENUP
+        call pagina
+        ld a,(hl)
+        inc hl
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
+        push af
+        call pagina
+        pop af
+        ret
+
+; Franja de vidrio de arriba y panel de detalles de abajo
+cinta:  ld hl,B_CAB
+        ld de,34*256+22
+        jr cin1
+detalle:
+        ld hl,B_PIE
+        ld de,175*256+21
+cin1:   push hl
+        ld hl,11
+        ld (rx),hl
+        ld hl,298
+        ld (rw),hl
+        ld a,d
+        ld (ry),a
+        ld a,e
+        ld (rh),a
+        pop hl
+; Pinta rx, ry, rw, rh con un color por fila, de la tabla hl
+grad:   push hl
+        call ventana
+        pop hl
+        ld a,(rh)
+        ld (cn),a
+gd1:    ld e,(hl)
+        inc hl
+        ld d,(hl)
+        inc hl
+        ld a,(rw+1)
+        or a
+        jr z,gd3
+        ld b,0
+gd2:    out (c),d
+        out (c),e
+        djnz gd2
+gd3:    ld a,(rw)
+        or a
+        jr z,gd5
+        ld b,a
+gd4:    out (c),d
+        out (c),e
+        djnz gd4
+gd5:    ld a,(cn)
+        dec a
+        ld (cn),a
+        jr nz,gd1
+        ret
+; Fila elegida: vidrio celeste con las esquinas redondas, en rx, ry, rw, rh
+resalta:
+        ld hl,B_SEL
+        ld de,C_SELB
+resa1:  push de
+        call grad
+        pop de
+        push de                 ; los lados
+        call aparta
+        ld hl,1
+        ld (rw),hl
+        call caja
+        call derechaQ
+        pop de
+        call caja
+        call devuelve
+; Quita las cuatro esquinas de rx, ry, rw, rh
+redondea:
+        call aparta
+        ld hl,1
+        ld (rw),hl
+        ld a,l
+        ld (rh),a
+        call esquina
+        call abajoQ
+        call esquina
+        call derechaQ
+        call esquina
+        ld a,(qy)
+        ld (ry),a
+        call esquina
+devuelve:
+        ld hl,(qx)
+        ld (rx),hl
+        ld hl,(qw)
+        ld (rw),hl
+        ld a,(qy)
+        ld (ry),a
+        ld a,(qh)
+        ld (rh),a
+        ret
+aparta: ld hl,(rx)
+        ld (qx),hl
+        ld hl,(rw)
+        ld (qw),hl
+        ld a,(ry)
+        ld (qy),a
+        ld a,(rh)
+        ld (qh),a
+        ret
+derechaQ:
+        push de
+        ld hl,(qx)
+        ld de,(qw)
+        add hl,de
+        dec hl
+        ld (rx),hl
+        pop de
+        ret
+abajoQ: ld a,(qy)
+        ld hl,qh
+        add a,(hl)
+        dec a
+        ld (ry),a
+        ret
+esquina:
+        ld de,C_BODY
+        jp caja
+
 cuerpo: ld hl,CUERPO
 cajas:  ld b,(hl)               ; b rectangulos: x, y, alto, ancho, color
         inc hl

@@ -10,6 +10,8 @@
 > La 1.4.2 ya se probó ahí: las ventanas abren y cierran limpias con las teclas de la barra, cada toque escribe una sola letra, las notas se guardan y al encenderla vuelve directo a Brisa. Lo que todavía falta comprobar está en [docs/calculadora.md](docs/calculadora.md).
 >
 > Este código ya es la 1.5.0: abre y cierra las ventanas más rápido y dice cuánto le queda a la clase. Ya corre en la calculadora, donde se nota mucho más rápida; en Releases sigue la 1.4.2 mientras se termina de revisar.
+>
+> En la rama `siguiente` está la 1.6.0, sin instalar todavía: iconos nuevos, las apps por dentro con acabado de vidrio y la carpeta Apps.
 
 ## Qué hace
 
@@ -31,7 +33,7 @@ Si la apagas con ON desde Brisa, al encenderla vuelve directo a Brisa. Se puede 
 
 También tiene la app Hoy, que resume tu día, y Ajustes, para el fondo, las burbujas, las animaciones y el encendido.
 
-**Chat** es lo próximo. Por ahora su icono muestra un aviso.
+**Apps** es una carpeta con las otras aplicaciones de la calculadora, como PacMan o Solitario. Brisa las abre y, al salir de ellas, debería volver. Eso solo se ha probado en el emulador, que imita las llamadas al sistema: falta verlo en la calculadora.
 
 ## El editor
 
@@ -112,7 +114,7 @@ Arma la app de Mac, la usa sola con datos temporales y revisa que guarde, que se
 ## Lo que sigue
 
 1. Instalar Brisa desde el editor.
-2. Chat.
+2. Chat y sincronizar por internet, con un accesorio aparte.
 
 ## Licencia
 

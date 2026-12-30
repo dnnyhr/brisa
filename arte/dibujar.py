@@ -16,13 +16,23 @@ from escena import H, PH, PW, SPOTS
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "nucleo", "arte.json")
 ROWS = 51  # filas de 320 puntos por pagina de 16 KB
-BODY, BLUE, NOW, TAB = "#f7fcff", "#0a6fb8", "#fff0b8", "#dfecf5"
+BODY, BLUE = "#f7fcff", "#0a6fb8"
 INK, GRAY = "#0b2f4f", "#54708a"
 LIT = "#cbe8fa"  # fila elegida del menu
 STYLES = {"NEG": (1, INK, BODY), "TXT": (0, INK, BODY),
-          "GRI": (0, GRAY, BODY), "AZU": (1, BLUE, BODY), "MES": (1, INK, LIT), "TABS": (1, "#fff", BLUE), "TABN": (0, INK, TAB),
-          "TXTA": (0, INK, NOW), "NEGA": (1, INK, NOW), "GRIA": (0, GRAY, NOW),
+          "GRI": (0, GRAY, BODY), "AZU": (1, BLUE, BODY), "MES": (1, INK, LIT),
           "WID": (1, "#fff", None), "WIL": (1, "#d8ff8a", None), "WIN": (0, "#fff", None)}
+
+# Franjas de vidrio: tramos (filas, color de arriba, color de abajo). El corte a la mitad es el brillo
+BANDS = {"CAB": ((11, "#fbfeff", "#e0f2fc"), (10, "#cbe7f7", "#e6f6fe"), (1, "#9cc9e3", "#9cc9e3")),
+         "SAL": ((19, "#fbfeff", "#dcf0fb"), (20, "#c6e5f7", "#eaf8ff"), (1, "#9cc9e3", "#9cc9e3")),
+         "PIE": ((1, "#b4d3e4", "#b4d3e4"), (20, "#f3f9fc", "#d9eaf5")),
+         "SEL": ((1, "#5fb0dc", "#5fb0dc"), (7, "#f3fbff", "#dcf1fc"), (8, "#cbe9fa", "#b7dff6"), (1, "#5fb0dc", "#5fb0dc")),
+         "TABN": ((9, "#f6fbfe", "#e2eef6"), (9, "#cfe0ec", "#e4f0f8")), "TABS": ((9, "#62b6ea", "#2f8ed2"), (9, "#0a64aa", "#2a98dc")),
+         "AHO": ((1, "#e0b545", "#e0b545"), (8, "#fffdf0", "#fff3c8"), (8, "#ffe9a4", "#ffe08a"), (1, "#e0b545", "#e0b545"))}
+# Letras sobre una franja: franja, desde que fila de ella, color
+ON = {"CAB": ("CAB", 2, INK), "CABG": ("CAB", 2, GRAY), "CABA": ("CAB", 2, BLUE), "SAL": ("SAL", 2, INK), "FEC": ("SAL", 19, GRAY), "PIE": ("PIE", 3, GRAY), "PIEA": ("PIE", 3, BLUE),
+      "SEL": ("SEL", 1, INK), "TABS": ("TABS", 1, "#fff"), "TABN": ("TABN", 1, INK), "TXTA": ("AHO", 1, INK), "GRIA": ("AHO", 1, "#6b5a2a")}
 
 
 def rgb(s):
@@ -221,16 +231,20 @@ def menu_tiles():
 
 # Ventana Apps: los dibujos de los juegos, el de cualquier otra app, y los mismos sobre la casilla elegida
 AW, AH, JUEGOS = 50, 46, ("arcade", "cartas", "generica")
+HOY, HI = ("horario", "tareas", "pendientes"), 25  # y los de las tres partes de Hoy
 
 
 def app_tiles():
-    """Paleta propia (altos y luego bajos) y seis dibujos de AW x AH."""
+    """Paleta propia (altos y luego bajos), seis dibujos de AW x AH y tres de HI x HI."""
     s = ""
     for k, color in enumerate((BODY, LIT)):
         s += '<rect y="%d" width="320" height="%d" fill="%s"/>' % (k * AH, AH, color)
         s += "".join(ob.icono(j, i * AW + AW / 2, k * AH + AH / 2 - .5, .94, True) for i, j in enumerate(JUEGOS))
+    s += '<rect y="%d" width="320" height="%d" fill="%s"/>' % (2 * AH, HI, BODY)
+    s += "".join(ob.icono(j, i * HI + HI / 2, 2 * AH + HI / 2 - .3, .5) for i, j in enumerate(HOY))
     px = escena.draw(s)
     parts = [[to565(px[k * AH + y][i * AW + x], x, y) for y in range(AH) for x in range(AW)] for k in range(2) for i in range(len(JUEGOS))]
+    parts += [[to565(px[2 * AH + y][i * HI + x], x, y) for y in range(HI) for x in range(HI)] for i in range(len(HOY))]
     pal, where = palette(Counter(v for p in parts for v in p))
     return bytes([v >> 8 for v in pal] + [v & 255 for v in pal]) + b"".join(bytes(where[v] for v in p) for p in parts)
 
@@ -277,6 +291,11 @@ def bubble(size):
     return out
 
 
+def shades(name):
+    """Los colores de una franja, fila por fila."""
+    return [mix(a, b, k / max(1, n - 1)) for n, a, b in BANDS[name] for k in range(n)]
+
+
 def layers8(rows):
     """Capa transparente: rojo, verde, azul (ya multiplicados) y opacidad, un byte cada uno."""
     return bytes(max(0, min(255, round(v))) for r in rows for c, a in r for v in (*c, a * 255))
@@ -290,6 +309,14 @@ def tables():
     for n, (bold, fg, bg) in STYLES.items():
         cols = [0, 0, c565(fg)] if bg is None else [c565(bg), c565(mix(bg, fg, .5)), c565(fg)]
         one.append("E_%s: db %d,%d\n        dw %s" % (n, bold, bg is None, ",".join(map(str, cols))))
+    words = lambda v: "        dw " + ",".join(map(str, v))
+    for n in BANDS:
+        one += ["B_%s:" % n, words(c565(c) for c in shades(n))]
+    for n, (band, first, ink) in ON.items():
+        rows = shades(band)[first:first + letras.FH]
+        rows += [rows[-1]] * (letras.FH - len(rows))
+        fg = rgb("#ffffff" if ink == "#fff" else ink)
+        one += ["E_%s: db 0,2\n        dw L_%s,0,%d" % (n, n, c565(ink)), "L_%s:" % n, words(v for c in rows for v in (c565(c), c565([(x + y) / 2 for x, y in zip(c, fg)])))]
     one += ["SITIOS:"] + ["        dw %d\n        db %d,0" % s for s in SPOTS]
     two = ["MFILAS: db " + ",".join(map(str, menu_rows())), "        align 256\nBURBUJAS:"]
     two += ["        db " + ",".join(map(str, bubble(n))) for n in (13, 9, 11, 7)]
@@ -327,9 +354,9 @@ def main():
         "simbolos": {
             "NFILAS": ROWS, "NPAGS": -(-H // ROWS), "PW": PW, "PH": PH, "TX": escena.TX, "TY": escena.TY, "TW": escena.TW, "TH": escena.TH,
             "FH": letras.FH, "GTAM": tam, "CUADRO": len(letras.LETTERS), "CERO": letras.CHARS.index("0"),
-            "MIX": MX + MF + 2, "MIW": MW - 2 * MF - 4, "MTX": MX + MF + 32, "MROW": MROW, "TILE": TILE, "AW": AW, "AH": AH, "NJUEGOS": len(JUEGOS), "NFILAM": NROW, "PANILLO": PANILLO,
+            "MIX": MX + MF + 2, "MIW": MW - 2 * MF - 4, "MTX": MX + MF + 32, "MROW": MROW, "TILE": TILE, "AW": AW, "AH": AH, "NJUEGOS": len(JUEGOS), "HI": HI, "NFILAM": NROW, "PANILLO": PANILLO,
             "C_BODY": c565(BODY), "C_GRIS": c565(GRAY), "C_LIT": c565(LIT), "C_LITB": c565("#6db4dc"), "C_SEG": c565("#d9341c"),
-            "C_TABN": c565(TAB), "C_TABS": c565(BLUE), "C_AHORA": c565(NOW), "C_HOY": c565("#f08a24"), "C_MANO": c565("#07477a"),
+            "C_SELB": c565("#5fb0dc"), "C_AHOB": c565("#e0b545"), "C_SUAVE": c565("#e0ecf4"), "C_HOY": c565("#f08a24"), "C_MANO": c565("#07477a"),
             "C_VERDE": c565("#a9f045"), "C_AMAR": c565("#ffd23f"), "C_ROJO": c565("#ff7a5c"), "C_HUECO": c565("#075084"), "C_LINEA": c565("#cfe0ea"), "C_CIELO": c565("#6fbfe6"), "C_AZUL": c565(BLUE)},
         "capas": {"fondo": b64(layers8(plain)), "elegidos": b64(layers8(patches)), "marco": b64(layers8(frame)), "titulos": b64(layers8(titles[:20 * len(escena.APPS)])),
                   "mascara": b64(round(c[0]) for r in mask for c, _ in r)}}
