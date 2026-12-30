@@ -1,5 +1,5 @@
 // Comprime audio a 4 bits por muestra para el puerto de enlace: 12 583 muestras por segundo, dos pulsos por muestra. Cada medio byte cambia el nivel (0 a 200) segun lo grande que fue el cambio anterior.
-export const ESTADOS = 16, MITAD = 100, REPOSO = 200;
+export const ESTADOS = 16, MITAD = 100, REPOSO = 0;
 const PASO = Array.from({length: ESTADOS}, (_, s) => 4 * 17 ** (s / 15)), CAMBIA = [-1, -1, -1, 0, 1, 2, 3, 5];
 export const DELTA = new Int16Array(256), SIGUE = new Uint8Array(256);
 for (let s = 0; s < 16; s++) for (let n = 0; n < 16; n++) { const m = n & 7, d = Math.round(PASO[s] * (2 * m + 1) / 8); DELTA[s << 4 | n] = n & 8 ? -d : d; SIGUE[s << 4 | n] = Math.max(0, Math.min(15, s + CAMBIA[m])) << 4; }

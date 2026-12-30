@@ -657,6 +657,7 @@ apps:   call marco
         ld (hd),a
         ld (tope),a
         call buscaA
+        call mudo
         call coloresJ
         call detalle
         @t PIE 18 178 "Flechas: elegir     ENTER: abrir"
@@ -1664,6 +1665,7 @@ ar0:    ld (nmod),a
         ld (hd),a
         ld (tope),a
         call buscaN
+        call mudo
 ar1:    xor a
         ld (condel),a
         ld a,(salta)
@@ -1743,6 +1745,7 @@ arF:    call usaTema
         call marco
         call barra
         call buscaN
+        call mudo
         jp ar1
 ar8:    xor a                   ; borrar: primero pregunta
         ld (condel),a
@@ -1762,7 +1765,7 @@ ar8:    xor a                   ; borrar: primero pregunta
         call trasSis
         ld a,S_BORRA
         ld (son),a
-        jr arF
+        jp arF
 arG:    call cuerpo
         jp ar1
 ar9:    xor a
@@ -2030,6 +2033,7 @@ gS3:    ld a,(nmod)
         ld (nmod),a
         call cuerpo
         call buscaN
+        call mudo
         xor a
         ld (hd),a
         ld (tope),a
@@ -2119,6 +2123,7 @@ trasSis:
         call normal
         call buscaFoto
         di
+        call mudo
         ld a,1
         out (20h),a
         ld a,3
@@ -3194,6 +3199,9 @@ pila:   call normal
         rst 28h
         dw BATERIA
         di
+        ld b,a
+        call mudo
+        ld a,b
         cp 5
         jr c,pi1
         ld a,4
@@ -4905,7 +4913,8 @@ bu9:    ld a,(fila)
         jp nz,bu4
         ret
         seccion comun
-leer:   ld b,13
+leer:   call mudo
+        ld b,13
         in a,(4)                ; ON
         bit 3,a
         jr z,hay
@@ -5645,6 +5654,7 @@ apa2:   call sinON
         bit 4,(hl)
         jr z,apa2
 apa3:   call sinON
+        call mudo
         pop af
         out (3),a
         ld a,1
@@ -5740,6 +5750,7 @@ repon:  ld a,(vel)              ; deshace lo del arranque
         jp normal
         seccion comun
 normal: xor a
+        out (0),a               ; suelta el cable de enlace: el sistema lo espera libre
         out (0Fh),a
         ld a,81h
         out (7),a
@@ -5774,7 +5785,10 @@ situa:  or a
         ld h,a
         ret
 sit1:   ld (dpag),a
-        jp normal
+        call normal
+mudo:   ld a,CALLADO            ; el cable en reposo, si hay sonidos
+        out (0),a
+        ret
         seccion 0
 ; acarreo: no hay sitio en la RAM
 datos:  ld a,(dhay)
@@ -6056,6 +6070,8 @@ cp2:    ld (hl),0
         ld (pmt),a
         ld a,5
         ld (pmd),a
+        ld a,CONSON
+        ld (soni),a
         ret
 ; z: de = sus datos. nz con acarreo: no existe. nz sin acarreo: no sirve
 buscaP: ld hl,0
@@ -7241,7 +7257,8 @@ ls2:    call fecha
         jp letrero
 
 ; ---------------------------------------------------------------- Sonido por el puerto de enlace
-; Grabaciones a 4 bits: cada medio byte cambia el nivel (0 a 200, 200 es el cable suelto) segun lo grande que fue el cambio anterior.
+; Grabaciones a 4 bits: cada medio byte cambia el nivel (0 a 200) segun lo grande que fue el cambio anterior. Empiezan y terminan en 0.
+; En silencio el cable se queda abajo, para que una bocina con transistor no gaste; se suelta antes de llamar al sistema (normal).
 ; Cada muestra suena en dos pulsos y entre pulso y pulso siempre pasa el mismo tiempo: cola1 a cola4 duran igual.
 ; b = nivel, c = estado * 16, de = por donde va. Lo corta cualquier tecla nueva
 suena:  ld hl,son
@@ -7277,10 +7294,31 @@ su2:    add hl,de
 su3:    djnz su3
         in a,(1)
         ld (kini),a
+        ld de,0C01h             ; del reposo al nivel 0, poco a poco
+su4:    call rampa
+        inc e
+        ld a,e
+        cp 16
+        jr nz,su4
         pop de
         ld e,0
-        ld bc,200*256
+        ld bc,0
         jp cola4
+; 12 pulsos con el cable suelto e de cada 52 partes
+rampa:  ld d,12
+ra1:    ld a,3
+        out (0),a
+        ld a,52
+        sub e
+        ld b,a
+ra2:    djnz ra2
+        xor a
+        out (0),a
+        ld b,e
+ra3:    djnz ra3
+        dec d
+        jr nz,ra1
+        ret
 hojaS:  ld a,(spag)             ; pone su pagina y hasta donde llega en ella
         ld b,a
         call pagina
@@ -7445,30 +7483,29 @@ cola4:  ld a,(de)
         ld a,3
         out (0),a
         jp (hl)
-cortaS: ld a,200                ; de donde este al reposo, poco a poco
-        sub b
+cortaS: call baja
+        ld (tec),a              ; y la tecla que lo corto cuenta
+        dec a
+        ld (tecn),a
+        ret
+callaS:
+baja:   ld a,b                  ; de donde este al reposo: b/8 + b/32 + b/64 + 15
+        srl a
+        srl a
+        srl a
+        ld c,a
         srl a
         srl a
         ld e,a
-        inc e
-cS1:    ld d,8
-cS2:    ld a,3
-        out (0),a
-        ld b,e
-cS3:    djnz cS3
-        xor a
-        out (0),a
-        ld a,52
-        sub e
-        ld b,a
-cS4:    djnz cS4
-        dec d
-        jr nz,cS2
+        srl a
+        add a,e
+        add a,c
+        add a,15
+        ld e,a
+bj1:    call rampa
         dec e
-        jr nz,cS1
-        ld (tec),a              ; y la tecla que lo corto cuenta
-        ld a,255
-        ld (tecn),a
-callaS: xor a
+        jr nz,bj1
+        ld a,3
         out (0),a
+        xor a
         ret

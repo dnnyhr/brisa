@@ -37,7 +37,7 @@ Se instaló en la calculadora sin cambiar las notas ni los datos. Falta verla ah
 
 - **Pomodoro** guarda la hora en que termina, no los segundos que lleva, y la lee del reloj de la calculadora. Por eso sigue bien aunque se apague. En la calculadora falta ver que el aviso (dos parpadeos de la luz) se note.
 - **Salvapantallas.** Dibuja la burbuja fila por fila, con el fondo incluido. Falta ver ahí si se mueve suave y cuánta batería gasta.
-- **Sonido.** Brisa puede tocar grabaciones por el puerto de enlace, pero no trae ninguna: la opción solo aparece si quien la arma le da las suyas. No se ha probado en el puerto real.
+- **Sonido.** Brisa puede tocar grabaciones por el puerto de enlace, pero no trae ninguna: la opción solo aparece si quien la arma le da las suyas. El puerto real ya sonó, con otro programa y una bocina con un transistor; los sonidos de Brisa todavía no se han oído ahí.
 
 ## Lo que se comprobó en emuladores
 

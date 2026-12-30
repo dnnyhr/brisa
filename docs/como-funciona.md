@@ -41,7 +41,7 @@ El Z80 solo ve una página de programa a la vez. Por eso lo que todos usan (dibu
 
 ## Sonido
 
-`sonido.js` comprime una grabación a 4 bits por muestra, y `suena`, en `brisa.asm`, la toca por el puerto de enlace a unas 12 580 muestras por segundo, con dos pulsos por muestra. El ancho de cada pulso es el volumen, y todos los caminos del ciclo duran lo mismo, porque una diferencia se oiría. Brisa no trae grabaciones: `armar` las recibe en `sonidos`, y sin ellas la opción no aparece.
+`sonido.js` comprime una grabación a 4 bits por muestra, y `suena`, en `brisa.asm`, la toca por el puerto de enlace a unas 12 580 muestras por segundo, con dos pulsos por muestra. El ancho de cada pulso es el volumen, y todos los caminos del ciclo duran lo mismo, porque una diferencia se oiría. Brisa no trae grabaciones: `armar` las recibe en `sonidos`, y sin ellas la opción no aparece. Con ellas, el cable se queda abajo mientras no suena nada: así una bocina con un transistor NPN no gasta en silencio. Antes de cada llamada al sistema se suelta, porque el sistema lo espera libre; por eso también queda suelto al salir, en los juegos y al apagar.
 
 ## Velocidad
 
