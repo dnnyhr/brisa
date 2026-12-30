@@ -12,7 +12,7 @@ export class Calc {
     this.p6 = codePage & 127; this.p7 = 0x81; this.pe = codePage >> 7; this.pf = 0; this.p20 = 0; this.p3 = 0x0B; this.pg = 0x20; this.variables = {}; this.simbolos = []; this.iy = 0x8B26; this.apps = []; this.gancho = null;
     this.libre = 0x30 << 14; this.bateria = 4; this.apagada = false; this.ei = false;  // sitio libre en la Flash, carga de 0 a 4, y si hay interrupciones
     this.t = 0; this.keys = new Set(); this.group = 255; this.baja = new Array(8).fill(0); this.done = null;
-    this.a = this.f = this.b = this.c = this.d = this.e = this.h = this.l = 0; this.pc = 0x4000; this.sp = 0xFFF0; this.otros = [0, 0, 0, 0, 0, 0];
+    this.a = this.f = this.b = this.c = this.d = this.e = this.h = this.l = 0; this.pc = 0x4000; this.sp = 0xFFF0; this.otros = [0, 0, 0, 0, 0, 0]; this.otroAF = 0;
     this.lcd = new Uint16Array(320 * 240); this.dormida = 0; this.reg = {3: 0x1038, 7: 0x133, 0x10: 0x1190, 0x50: 0, 0x51: 239, 0x52: 0, 0x53: 319}; this.idx = 0; this.hi = null; this.hiC = null;
     this.row = this.col = 0; this.pixels = 0; this.map();
     this.ram[1].set([0x20, 0xAD, 0, 0, 0x84, 0xFB], 0x1E05);  // RAM libre de AD20h a FB84h, como en una calculadora casi vacía
@@ -133,6 +133,7 @@ export class Calc {
     if (o < 0x40) switch (z) {
       case 0: {
         if (o === 0) { this.t += 4; return; }
+        if (o === 8) { [this.a, this.f, this.otroAF] = [this.otroAF >> 8, this.otroAF & 255, this.a << 8 | this.f]; this.t += 4; return; }  // ex af,af'
         const d = this.n() << 24 >> 24;
         if (o === 0x10) { this.b = this.b - 1 & 255; if (this.b) { this.pc += d; this.t += 13; } else this.t += 8; return; }
         if (o === 0x18 || y >= 4 && this.cc(y - 4)) { this.pc += d; this.t += 12; return; }

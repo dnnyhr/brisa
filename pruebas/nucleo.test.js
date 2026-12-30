@@ -22,6 +22,7 @@ for (const datos of ["datos.json", "datos-minimos.json", "datos-vacios.json"])
 test("el ensamblador produce los bytes del Z80 y rechaza lo que no conoce", () => {
   const bytes = t => [...ensamblar(t, 0x4000, {}).codigo];
   assert.deepEqual(bytes("uno: ld hl,uno+2\n ld (hl),0Ah\n jr uno\n ld bc,(1234h)\n sbc hl,de"), [0x21, 0x02, 0x40, 0x36, 0x0A, 0x18, 0xF9, 0xED, 0x4B, 0x34, 0x12, 0xED, 0x52]);
+  assert.deepEqual(bytes(" ex af,af'"), [8]);
   assert.throws(() => bytes(" otir"), /línea 1/); assert.throws(() => bytes(" ld a,nada"), /falta definir/); assert.throws(() => bytes("a1: nop\na1: nop"), /repetida/);
   assert.deepEqual(bytes(" repite 2\nb#: out (c),d\n djnz b#\n fin\n exx"), [0xED, 0x51, 0x10, 0xFC, 0xED, 0x51, 0x10, 0xFC, 0xD9]);
   const dos = " seccion comun\nuno: ld hl,^dos\n ret\n seccion 0\ncero: jp uno\n seccion 1\n nop\ndos: jp uno", {codigo, secciones} = ensamblar(dos, 0x4080, {});
