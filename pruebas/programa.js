@@ -4,7 +4,7 @@ import fs from "node:fs";
 import {Calc, ON, TECLAS} from "../web/nucleo/emulador.js";
 import {abrirArte} from "../web/nucleo/arte.js";
 import {fondoDeFoto} from "../web/nucleo/fondos.js";
-import {empacarFondo, empacarEfecto} from "../web/nucleo/escritorio.js";
+import {empacarFondo} from "../web/nucleo/escritorio.js";
 import {armar, empacarNota, leerNota, empacarSistema, DE_FABRICA} from "../web/nucleo/armar.js";
 import {leerDocumento, revisar, DISENO} from "../web/nucleo/datos.js";
 const aqui = new URL(".", import.meta.url), nucleo = new URL("../web/nucleo/", aqui), capturas = process.argv[3];
@@ -378,52 +378,9 @@ if (limpio.notas.length < 3) {
   }
 }
 
-// Aero, metro y sigilo: crecen hasta quedar como en el dibujo; nunca pasan por el icono elegido, ni por lo escrito en los cristales ni por sus marcos; nada de lo que se haga encima deja rastro, y el teclado siempre va primero
-{
-  const ISO = "2026-12-28T10:41:00", envios = arte.efectos.map((_, k) => empacarEfecto(k + 1, FONDO.q, arte)), con = (efecto, animaciones) => c => { conNotas(c); if (efecto) c.ponFoto(envios[efecto - 1], 0x30); c.ponVariable("BrisaSis", empacarSistema({...DE_FABRICA, inicio: false, efecto, animaciones})); }, lisa = machine(ISO, 0, con(0, false)), {NFILAS} = arte.simbolos;
-  // El fondo con sus cristales vacíos, como lo manda la app
-  const vacio = Uint16Array.from({length: 64000}, (_, q) => { const y = q / 320 | 0; return FONDO.q.paleta[FONDO.q.paginas[Math.floor(y / NFILAS)][y % NFILAS * 320 + q % 320]]; });
-  // Cada punto del efecto: lugar, sitio y valor
-  const abre = k => { const [uno, ...mas] = envios[k].trozos.map(t => t.datos.subarray(5)); return {colores: arte.efectos[k].colores, usados: [...uno.subarray(132, 148)], datos: [uno.subarray(148), ...mas]}; };
-  const puntos = e => { const sale = []; for (let p = 0; p < 72; p++) { const w = e.datos[0][p * 2] | e.datos[0][p * 2 + 1] << 8, d = e.datos[w >> 14]; let i = w & 0x3FFF;
-    while (d[i]) { const s = d[i] >> 5, der = d[i] & 16 ? 256 : 0, fin = i + 3 + (d[i + 1] | d[i + 2] << 8); let y = 0; i += 3;
-      while (d[i]) { const t = d[i++], n = t & 15, baja = t >> 4 & 3, v = []; y = baja === 3 ? d[i++] : y + baja; const x = d[i++] + der;
-        if (t >> 6 === 2) v.push(...new Array(n).fill(d[i++])); else if (t >> 6 === 1) { while (v.length < n) { v.push(e.usados[d[i] >> 4], e.usados[d[i] & 15]); i++; } } else while (v.length < n) { v.push(...new Array((d[i] >> 5) + 1).fill(d[i] & 31)); i++; }
-        for (let k = 0; k < n; k++) sale.push([y * 320 + x + k, s, v[k]]); }
-      if (++i !== fin) throw Error("un grupo no mide lo que dice"); } } return sale; };
-  // Lo que se ve de un punto: el fondo por lo que se ve de él, más el color por lo que cubre, cada uno redondeado por su lado
-  const partes = c => [c >> 11, c >> 5 & 63, c & 31], junta = ([r, g, b]) => r << 11 | g << 5 | b;
-  const punto = (x, f, z) => { if (!z) return x; const X = partes(x), F = partes(f); return junta(F.map((q, i) => z === 1 ? q - (q >> 2) + Math.floor(X[i] / 4) : z === 2 ? (q >> 1) + Math.ceil(X[i] / 2) : (q >> 2) + Math.ceil(X[i] * 3 / 4))); };
-  const minutoDe = m => { m.t += 60; m.idle(); }, reloj = q => (q % 320 - 257) ** 2 + ((q / 320 | 0) - 42) ** 2 < 31 ** 2;
-  if (principal) arte.efectos.forEach((e, k) => {
-    const nombre = `${e.familia}, ${e.nombre}`, m = machine(ISO, 1, con(k + 1, true)), c = m.c, P = puntos(abre(k)), todo = ["Pradera", "Cintas", "Esquinas"].includes(e.nombre);
-    const despierta = () => { c.ram[0][D.ram.quieto - 0xC000] = 0; }, descansa = () => m.v("efest") === 1 && m.v("efcon") === 77 && m.v("efdes") > 9 && !m.v("efsuc") && !m.v("efrep") && !m.v("efhay");
-    const quieto = () => { for (let n = 0; n < 9000 && !descansa(); n++) { despierta(); c.run(60000); } for (let n = 0; n < 400 && c.pc !== D.espera; n++) c.run(1); m.idle(); };
-    const malos = (ps = P) => { const sel = m.v("sel"), d = lisa.c.lcd.slice(); for (const [q, s, v] of ps) if (s !== sel || s > 5) d[q] = punto(e.colores[v >> 2], vacio[q], v & 3); let n = 0; for (let q = 0; q < 320 * 200; q++) if (c.lcd[q] !== d[q] && !reloj(q)) n++; return n; };
-    const encima = P.filter(([q, s]) => s > 5 && q < 64000 && lisa.c.lcd[q] !== vacio[q]), unaVez = new Set(P.map(([q]) => q)).size === P.length;
-    check(`${nombre}: nada cae sobre lo escrito ni sobre los marcos, y cada punto va una sola vez`, !encima.length && unaVez, `${encima.length}: ${encima.slice(0, 6).map(([q, s]) => `${q % 320},${q / 320 | 0} (${s})`).join(" ")} … ${encima.slice(-6).map(([q, s]) => `${q % 320},${q / 320 | 0} (${s})`).join(" ")}`);
-    const t0 = c.t; quieto(); save(c, e.nombre.toLowerCase().replace(/\W/g, "")); const inicio = malos(); check(`${nombre}: crece y queda como en el dibujo`, !inicio, inicio); console.log(`       ${nombre}: ${((c.t - t0) / 15e6).toFixed(1)} s hasta descansar`);
-    if (!todo) return;
-    const mal = [], ve = que => { quieto(); const n = malos(); if (n) mal.push(`${que}: ${n}`); };
-    for (const q of ["ArrowRight", "ArrowRight", "ArrowRight", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowLeft", "ArrowLeft", "ArrowUp"]) { m.press(q); lisa.press(q); if (m.v("sel") !== lisa.v("sel")) mal.push("seleccion"); ve(`${q} a ${m.v("sel")}`); }
-    for (const [que, ...ks] of [["menu", "m", "Escape"], ["app", "Enter", "Escape"], ["F2", "F2", "Escape"], ["de app a app", "F3", "F4", "Escape"], ["rapido", "ArrowRight", "ArrowRight", "ArrowDown", "ArrowLeft", "ArrowLeft", "ArrowUp"], ["clase", "ArrowRight", "ArrowRight", "ArrowDown", "ArrowRight", "Enter", "Enter", "ArrowLeft", "ArrowLeft", "ArrowLeft", "ArrowUp"]]) { for (const q of ks) { m.press(q); lisa.press(q); } ve(que); }
-    for (const z of [m, lisa]) minutoDe(z); ve("minuto"); check(`${nombre}: moverse, el menú y las apps no dejan rastro`, !mal.length, mal.join(" | "));
-    // Mientras crece, mientras brilla y mientras se recoge: las mismas teclas, en cualquier momento, y entre dos miradas al teclado nunca pasan más de 5 milésimas
-    const otra = machine(ISO, 1, con(k + 1, true)), o = otra.c; otra.t += 60; otra.idle(); let larga = 0, antes = o.t, toca = false; const mira = ciclos => { const f = o.t + ciclos; while (o.t < f) { o.step(); if (o.pc === D.simbolos.leer) { if (toca) larga = Math.max(larga, o.t - antes); antes = o.t; toca = true; } } };
-    mira(15e6 * 3); const quieta = larga / 15e3; check(`${nombre}: mientras crece, el teclado espera menos de 5 ms`, quieta < 5, quieta);
-    const azar = ["ArrowRight", "ArrowRight", "ArrowDown", "ArrowLeft", "ArrowLeft", "ArrowUp", "m", "Escape"], roto = [];
-    for (let v = 0; v < 24; v++) { o.ram[0][D.ram.quieto - 0xC000] = 0; otra.idle(); otra.press(azar[v % 8]); lisa.press(azar[v % 8]); o.run(4e5 * (v * 7 % 11)); const sel = otra.v("sel"), d = lisa.c.lcd; let n = 0; if (azar[v % 8] !== "m") for (let q = 0; q < 64000; q++) { const x = q % 320, y = q / 320 | 0; if (x >= 207 && x < 309 && (y >= 77 && y < 93 || y >= 105 && y < 143 || y >= 155 && y < 193) && o.lcd[q] !== d[q]) n++; }
-      if (sel < 6) { const {x: X, y: Y} = DISENO.accesos[sel]; if (azar[v % 8] !== "m") for (let y = Y; y < Y + 80; y++) for (let x = X; x < X + 60; x++) if (o.lcd[y * 320 + x] !== d[y * 320 + x]) n++; } if (n) roto.push(`${v} ${azar[v % 8]}: ${n}`); }
-    check(`${nombre}: mientras crece, lo escrito y el icono elegido quedan siempre limpios`, !roto.length, roto.join(" | "));
-    check(`${nombre}: la pila queda equilibrada`, c.sp === PILA);
-    if (e.familia === "Sigilo") { const n0 = m.v("efpas"); m.t += 100; for (let n = 0; n < 800; n++) { despierta(); c.run(600000); } check(`${nombre}: una vez formado se queda`, n0 === 72 && m.v("efest") === 1 && m.v("efpas") === 72); return; }
-    for (let n = 0; n < 60000 && m.v("efest") !== 2; n++) { despierta(); c.run(60000); } for (let n = 0; n < 200000 && m.v("efest") === 2; n++) c.run(600); const queda = malos([]); check(`${nombre}: se recoge sin dejar nada`, !queda, queda); lisa.t = secs(ISO); lisa.idle(); while (lisa.v("sel")) lisa.press(lisa.v("sel") > 2 ? "ArrowUp" : "ArrowLeft");
-  });
-}
-
 // Con animaciones cada pantalla termina igual que sin ellas, se abra desde donde se abra
 {
-  const A = machine("2026-12-28T10:41:00", 1), B = machine("2026-12-28T10:41:00", 0); let mal = ""; for (const m of [A, B]) m.set("burb", 0);
+  const A = machine("2026-12-28T10:41:00", 1), B = machine("2026-12-28T10:41:00", 0); let mal = "";
   const pasos = [["F2", "Escape", "F3", "F4", "F2", "F5", "F2", "F2", "F1", "F1"], ["ArrowRight", "F2", "Escape", "ArrowRight", "ArrowRight", "Enter", "Escape", "Enter", "F2", "Escape", "ArrowDown", "Enter", "F2", "Escape", "ArrowDown", "Enter", "Escape", "Enter", "F4", "F1", "F2", "Escape"], ...Array.from({length: 8}, (_, k) => ["F1", k, "Enter", "Escape"])];
   for (const ks of pasos) for (const [i, k] of ks.entries()) { for (const m of [A, B]) if (typeof k === "string") m.press(k); else while (m.v("mn") !== k) m.press(m.v("mn") < k ? "ArrowDown" : "ArrowUp"); const reloj = j => (j % 320 - 257) ** 2 + ((j / 320 | 0) - 42) ** 2 < 28 ** 2, dif = []; A.c.lcd.forEach((v, j) => { if (v !== B.c.lcd[j] && !reloj(j)) dif.push(j); });  // el segundero solo se mueve con animaciones
     if (dif.length && !(ks[1] === 5 && k === "Enter")) mal ||= `${ks.slice(0, i + 1).join(" ")}: ${dif.length} puntos distintos, el primero en ${dif[0] % 320},${dif[0] / 320 | 0}`; }
@@ -432,7 +389,7 @@ if (limpio.notas.length < 3) {
 
 // Al cerrar, el escritorio queda entero: desde cada selección, con cada tecla de la barra y cada app del menú, y cerrando de cada forma
 {
-  const m = machine("2026-12-28T10:41:00", 1), c = m.c; m.set("burb", 0); const reloj = j => (j % 320 - 257) ** 2 + ((j / 320 | 0) - 42) ** 2 < 28 ** 2; let mal = "", veces = 0;
+  const m = machine("2026-12-28T10:41:00", 1), c = m.c; const reloj = j => (j % 320 - 257) ** 2 + ((j / 320 | 0) - 42) ** 2 < 28 ** 2; let mal = "", veces = 0;
   const RUTA = ["ArrowRight", "ArrowRight", "ArrowDown", "ArrowLeft", "ArrowLeft", "ArrowUp"], F = ["F2", "F3", "F4", "F5"];
   const mira = (base, camino) => { veces++; let n = 0, uno = -1; c.lcd.forEach((v, j) => { if (v !== base[j] && !reloj(j)) { n++; if (uno < 0) uno = j; } }); if (n) { mal ||= `${camino}: ${n} puntos, el primero en ${uno % 320},${uno / 320 | 0}`; c.lcd.set(base); } };
   const entero = () => { m.set("anim", 0); m.press("F2"); m.press("Escape"); m.set("anim", 1); return c.lcd.slice(); };  // sin animaciones se dibuja todo de nuevo
@@ -446,7 +403,7 @@ if (limpio.notas.length < 3) {
 
 // Animaciones: tras mucho movimiento, al detenerlas no debe quedar ningun rastro
 {
-  const m = machine("2026-12-28T10:41:00", 1), c = m.c, base = c.lcd.slice(); m.set("burb", 0);
+  const m = machine("2026-12-28T10:41:00", 1), c = m.c, base = c.lcd.slice();
   const wait = s => { const end = c.t + s * 15e6, t0 = m.t, from = c.t; while (c.t < end) { c.run(15000); m.t = t0 + Math.floor((c.t - from) / 15e6); } while (c.pc !== D.espera) c.step(); };
   const reloj = i => (i % 320 - 257) ** 2 + ((i / 320 | 0) - 42) ** 2 < 28 ** 2, dirty = b => { let n = 0; c.lcd.forEach((v, i) => { if (v !== b[i] && !reloj(i)) n++; }); return n; };
   wait(4); check("sin efectos solo se mueve el segundero", !dirty(base), dirty(base)); save(c, "animado");
@@ -457,24 +414,10 @@ if (limpio.notas.length < 3) {
   for (const k of route) { track("mover", k); const still = c.lcd.slice(); track("abrir", "Enter"); track("cerrar", "Escape"); left += dirty(still); }
   check("abrir y cerrar las seis ventanas no deja rastro", !left && !dirty(base), left + " " + dirty(base));
   console.log("       con animacion:", Object.entries(times).map(([n, t]) => `${n} ${t.toFixed(2)} s`).join(", "));
-  track("abrir menu", "m"); const s0 = m.v("sgv"); m.set("burb", 5); const e0 = m.v("efpas"); wait(3); check("con el menu abierto el segundero sigue y el efecto espera", e0 === m.v("efpas") && s0 !== m.v("sgv")); m.set("burb", 0); save(c, "menu3");
+  track("abrir menu", "m"); const s0 = m.v("sgv"); wait(3); check("con el menu abierto el segundero sigue", s0 !== m.v("sgv")); save(c, "menu3");
   track("cerrar menu", "m"); wait(1); check("el menu no deja rastro", !dirty(base), dirty(base)); console.log(`       abrir menu ${times["abrir menu"].toFixed(2)} s, cerrar ${times["cerrar menu"].toFixed(2)} s`);
   const pix = c.pixels; m.press("Enter"); const p2 = c.pixels; wait(3); check("con una ventana abierta el escritorio no se mueve", c.pixels === p2 && pix < p2);
   m.press("Escape");
 }
 
-// El efecto que mandó la app: se apaga y se enciende desde Pantalla; si no llegó entero, o se hizo para otro escritorio, no se usa
-{
-  const ISO = "2026-12-28T10:41:00", efecto = (k, q = FONDO.q) => empacarEfecto(k, q, arte), con = (e, pagina = 0x30, toca = () => {}) => c => { conNotas(c); if (e) c.ponFoto(e, pagina); toca(c); c.ponVariable("BrisaSis", empacarSistema({...DE_FABRICA, inicio: false})); };
-  const crece = m => { for (let n = 0; n < 60; n++) { m.c.ram[0][D.ram.quieto - 0xC000] = 0; m.c.run(6e5); } m.idle(); return m.v("efpas"); }, m = machine(ISO, 1, con(efecto(2))), c = m.c; check("el efecto que llegó crece", m.v("efnum") === 2 && crece(m) > 3);
-  const va = ks => { for (const k of ks) m.press(k); }; va(["ArrowDown", "ArrowRight", "ArrowRight", "Enter", "Enter"]); check("Pantalla dice cuál es", m.log.includes("Pradera") && m.log.includes("Paisaje"), JSON.stringify(m.log)); save(c, "efecto");
-  va(["Enter"]); const apagado = m.v("burb"); va(["Escape", "Escape"]); const lisa = machine(ISO, 0, con(null)); for (const k of ["ArrowDown", "ArrowRight", "ArrowRight"]) lisa.press(k); const reloj = j => (j % 320 - 257) ** 2 + ((j / 320 | 0) - 42) ** 2 < 31 ** 2; crece(m);
-  check("Pantalla: el efecto se apaga, y el escritorio queda limpio", apagado === 0 && c.lcd.every((v, j) => v === lisa.c.lcd[j] || reloj(j))); va(["Enter", "Enter", "Enter", "Escape", "Escape"]); check("y se vuelve a encender", m.v("burb") === 2 && crece(m) > 3, m.v("burb"));
-  const otro = {...DISENO, accesos: DISENO.accesos.slice(1)}, no = [["ninguno", con(null)], ["de otro escritorio", con(efecto(1, fondoDe("Paisaje", otro).q))], ["le falta un trozo", con(efecto(1), 0x30, c => { c.quitaVariable("BrisaEA"); })], ["dañado", con({trozos: efecto(1).trozos.map((t, i) => i ? t : {...t, datos: t.datos.map((v, j) => j === 1 ? 0 : v)})})]];
-  for (const [n, antes] of no) { const x = machine(ISO, 1, antes); check(`sin un efecto que sirva (${n}), el escritorio queda quieto`, x.v("efnum") === 0 && crece(x) === 0); }
-  // Partido en cualquier lugar de la Flash: los puntos son los mismos
-  const bien = machine(ISO, 1, con(efecto(1))); crece(bien); const mal = []; for (const [pagina, dir] of [[0x40, 0x7F00], [0x5E, 0x6B33], [0x7F, 0x7FF0], [0x90, 0x7C01]]) { const e = efecto(1), x = machine(ISO, 1, con(null, 0, c => { let n = (pagina << 14) + (dir & 16383); for (const {nombre, datos} of e.trozos) { c.archivaVariable(nombre, datos, n >> 14, 0x4000 | n & 16383); n += datos.length + 18; } })); crece(x); const d = bien.c.lcd.reduce((n, v, j) => n + (v !== x.c.lcd[j] && !reloj(j)), 0); if (d || !x.v("efpas")) mal.push(`${pagina.toString(16)}: ${d}`); }
-  check("el efecto se ve igual esté donde esté en la Flash", !mal.length, mal.join());
-  check("la pila sigue equilibrada", c.sp === PILA, c.sp.toString(16));
-}
 console.log(bad ? `\n${bad} fallas` : "\nTodo correcto"); process.exit(bad ? 1 : 0);

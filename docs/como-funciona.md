@@ -20,6 +20,10 @@ lo que escribes ──► datos.js ──► armar.js ──► páginas de memo
 
 **`fondos.js`** prepara el fondo: pone encima los iconos y el vidrio, desenfoca lo que queda detrás de las ventanas y reduce todo a 256 colores.
 
+**`tonos.js`** saca del fondo hasta tres colores que combinan y tiñe con ellos lo que es azul. Trabaja en OKLCH, que separa la claridad del tono, y deja la claridad como estaba para que todo se lea igual. Lo verde, lo rojo, lo blanco y el cromo no cambian.
+
+**`adornos.js`** pone la foto en el portarretratos y escribe la frase con las letras de Brisa.
+
 **`modulos.js`** es la lista de módulos. Para agregar uno se escribe su ficha: el nombre, su icono en Apps y, si hace falta, su código. El programa revisa si está encendido antes de mostrarlo.
 
 ## Páginas
@@ -45,7 +49,11 @@ El Z80 solo ve una página de programa a la vez. Por eso lo que todos usan (dibu
 
 ## El escritorio
 
-El fondo llega ya armado: los iconos, los cristales de los widgets y la barra van pintados en él, cada uno en su lugar, así que moverlos no le cuesta tiempo a la calculadora. Con la imagen viajan los lugares, a dónde va cada flecha, los pasos de las ventanas y los peces de la pecera. Son 24 trozos que pueden quedar en cualquier parte del archivo. Al abrir, Brisa anota dónde está cada uno. Al dibujar ubica la primera fila y sigue de corrido hasta donde termina ese pedazo, en vez de buscar fila por fila.
+El fondo llega ya armado: los iconos, los cristales de los widgets y la barra van pintados en él, cada uno en su lugar, así que moverlos no le cuesta tiempo a la calculadora. Con la imagen viajan los lugares, a dónde va cada flecha, los pasos de las ventanas y los peces de la pecera. Son 26 trozos que pueden quedar en cualquier parte del archivo. Al abrir, Brisa anota dónde está cada uno. Al dibujar ubica la primera fila y sigue de corrido hasta donde termina ese pedazo, en vez de buscar fila por fila.
+
+Los adornos no tienen lugar: las flechas no llegan a ellos. El portarretratos, la frase y la planta son solo parte del fondo. De la lámpara, el CD y el vinil se mueve un pedazo, con cinco o siete cuadros que ya traen el fondo de atrás.
+
+Dentro de las ventanas el programa dibuja sus propios azules. Cuando hay otro color, `tinte` cambia cada uno por el que le toca en una tabla de 256 valores que llega con el fondo.
 
 Hay 14 lugares: seis accesos y ocho widgets. El programa escribe en cada cristal según dónde esté. `mover`, en `escritorio.js`, busca para cada flecha lo que queda más cerca en esa dirección, y si algo queda aislado le abre un camino. Una prueba lo revisa con 400 escritorios al azar.
 
@@ -53,13 +61,15 @@ La pecera mueve dos peces de 32 × 18 puntos, con tres cuadros cada uno y los mi
 
 ## Efectos
 
-El editor guarda los nueve y arma el que elijas para tu escritorio, de 7 a 21 KB. Cada efecto es una lista de 72 pasos, y cada paso, unos tramos de hasta 15 puntos con su color y qué tanto cubren. `arte/ramas.py` saca los puntos de los dibujos de `aero.py`, `enredaderas.py` y `sigilo.py`; `escritorio.js` los parte en pasos y explica el formato. Los tramos van agrupados por el lugar donde caen: uno de los accesos, el vidrio del reloj o lo demás. Brisa no usa un efecto armado para otro acomodo.
+El editor guarda los nueve. El que elijas lo pinta ya terminado en el fondo, por detrás de los iconos y los widgets, y por eso elegir un icono o abrir una ventana no lo borra.
 
-El programa no dibuja un paso de un tirón. En cada vuelta de la espera pinta unos pocos tramos y vuelve a mirar el teclado, que en el emulador nunca espera más de 5 milésimas de segundo. Si hay una tecla apretada, o el cursor se mueve, no crece.
+Solo crece al abrir Brisa. Para eso viaja aparte una lista de 5 a 14 KB con dos cosas: qué puntos hay que tapar al principio, fila por fila, y en cuál de 72 pasos se destapa cada tramo. Brisa pinta el fondo limpio donde va el efecto y lo va destapando. Si abres algo antes de que termine, queda completo de una vez.
 
-Nada se dibuja dos veces. Los dibujos no traen puntos donde los widgets tienen letras o marco, y el icono elegido se salta. Cuando algo borra un pedazo del escritorio, se reponen solo los grupos de ese lugar, también por partes. El color de cada punto ya viene multiplicado por lo que cubre, así que mezclarlo con el fondo es una suma.
+`arte/ramas.py` saca los puntos de los dibujos de `aero.py`, `enredaderas.py` y `sigilo.py`; `escritorio.js` los parte en pasos y explica el formato. Brisa no usa una lista hecha para otro acomodo.
 
-Aero y Metro crecen, se quedan un rato y se recogen. Los de Sigilo nacen claros, se enfrían y se quedan.
+El programa no dibuja un paso de un tirón. En cada vuelta de la espera pinta unos pocos tramos y vuelve a mirar el teclado, que en el emulador nunca espera más de 5 milésimas de segundo.
+
+En los Sigilo, cada tanto pasa un destello: los mismos tramos, mezclados a la mitad con blanco o con el color elegido. Se detiene mientras usas la calculadora.
 
 ## Sonido
 

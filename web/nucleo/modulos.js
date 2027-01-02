@@ -1,4 +1,4 @@
-import {WIDGETS, DISENO} from "./datos.js";
+import {WIDGETS, DISENO, seUsan} from "./datos.js";
 // Los módulos de Brisa: piezas que se encienden y se apagan desde la app, sin volver a instalar nada. Apagado, un módulo desaparece de la calculadora con sus iconos y sus opciones.
 // Para agregar uno basta con ponerlo al final de esta lista; su lugar en ella es su número y no debe cambiar. Lo que puede llevar:
 //   app       su icono en la ventana de Apps: dónde empieza en el programa y en qué página, y qué dibujo usa (la hoja de arte/dibujar.py, y sus cuadros suelto y elegido)
@@ -15,4 +15,4 @@ export const SIEMPRE = [{id: "calculadora", app: {nombre: "Cálculos", empieza: 
 export const apagado = (apagados, id) => !!(apagados >> MODULOS.findIndex(m => m.id === id) & 1);
 // El escritorio sin los widgets de los módulos apagados: así es como llega a la calculadora
 export const sinWidget = (id, apagados) => { const m = WIDGETS.find(w => w.id === id)?.modulo; return !!m && apagado(apagados, m); };
-export function escritorioVisible(diseno, apagados) { const d = {accesos: diseno.accesos, widgets: diseno.widgets.filter(w => !sinWidget(w.id, apagados))}; return d.accesos.length + d.widgets.length ? d : DISENO; }
+export function escritorioVisible(diseno, apagados) { const d = {accesos: diseno.accesos, widgets: diseno.widgets.filter(w => !sinWidget(w.id, apagados))}; return seUsan(d) ? d : DISENO; }

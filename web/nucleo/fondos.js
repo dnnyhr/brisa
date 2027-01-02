@@ -1,7 +1,8 @@
 // Convierte una foto de 320x240 en un fondo de Brisa: le pone encima iconos, vidrio y barra,
 // prepara el marco de las ventanas y reduce todo a 256 colores.
-import {componer} from "./escritorio.js";
+import {componer, brota} from "./escritorio.js";
 import {DISENO} from "./datos.js";
+const RITMOS = {lava: 30, disco: 9, vinil: 16};  // cada cuántas vueltas del programa cambian de cuadro
 const W = 320, H = 240, FILAS = 51, PW = 60, PH = 80;
 const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
 
@@ -69,9 +70,10 @@ function pintaPeces({peces: {ancho, alto, cuadros, datos}}, {widgets}, liso) {
 }
 
 // Un fondo listo para la calculadora: la foto con los iconos, el vidrio y la barra encima, cada cosa en el lugar que dice el diseño
-export function fondoDeFoto(rgb, arte, diseno = DISENO, letras = "claro") {
-  if (rgb.length !== W * H * 3) throw Error("la foto debe medir 320x240");
-  const {capas, tiras, nTitulos, simbolos: {TW, TH, TX, TY}} = arte, pone = componer(arte, diseno, letras), liso = encima(pone.fondo, rgb);
+// cual: el efecto que lleva dibujado, o 0
+export function fondoDeFoto(limpia, arte, diseno = DISENO, letras = "claro", cual = 0) {
+  if (limpia.length !== W * H * 3) throw Error("la foto debe medir 320x240");
+  const {capas, tiras, nTitulos, simbolos: {TW, TH, TX, TY}} = arte, pone = componer(arte, diseno, letras), {rgb, efecto} = brota(limpia, cual, arte, diseno, pone.fondo), liso = encima(pone.fondo, rgb);
   const colores = (img, w, x0, y0) => { const n = img.length / 3, o = new Uint16Array(n); for (let i = 0; i < n; i++) o[i] = a565(img[i * 3], img[i * 3 + 1], img[i * 3 + 2], x0 + i % w, y0 + Math.floor(i / w)); return o; };
   const elegidos = Array.from({length: 6}, (_, k) => diseno.accesos[k] ?? {x: 0, y: 0}).map(({x, y}, k) => colores(encima(pone.elegidos.subarray(k * PW * PH * 4, (k + 1) * PW * PH * 4), recorta(rgb, x, y, PW, PH)), PW, x, y));
   const suave = desenfoca(liso), bajo = new Float32Array(liso.length);
@@ -86,6 +88,9 @@ export function fondoDeFoto(rgb, arte, diseno = DISENO, letras = "claro") {
   const entero = colores(liso, W, 0, 0), cuenta = new Map();
   for (const parte of [entero, ...elegidos, ...marcos, ...titulos]) for (const v of parte) cuenta.set(v, (cuenta.get(v) ?? 0) + 1);
   const nadan = pintaPeces(arte, diseno, liso); for (const v of nadan) if (v >= 0) cuenta.set(v, (cuenta.get(v) ?? 0) + 3);  // usan los mismos 256 colores
+  // Los adornos que se mueven: cada cuadro, con el pedazo de fondo que tiene detrás
+  const mueven = diseno.widgets.flatMap(t => { const a = arte.adornos[t.id]; if (!a?.cuadros) return []; const [x, y, w, h] = a.parte, atras = recorta(rgb, t.x + x, t.y + y, w, h), uno = w * h; return [{x: t.x + x, y: t.y + y, w, h, cuadros: a.cuadros, ritmo: RITMOS[t.id], vistas: Array.from({length: a.cuadros}, (_, i) => colores(encima(a.datos.subarray(i * uno * 4, (i + 1) * uno * 4), atras), w, t.x + x, t.y + y))}]; });
+  for (const m of mueven) for (const v of m.vistas) for (const c of v) cuenta.set(c, (cuenta.get(c) ?? 0) + .5);
   const {pal, lugar} = paleta(cuenta);
   const pagina = partes => { const o = new Uint8Array(partes.reduce((n, p) => n + p.length, 0)); let i = 0; for (const p of partes) for (const v of p) o[i++] = lugar.get(v); return o; };
   const paginas = []; for (let y = 0; y < H; y += FILAS) paginas.push(pagina([entero.subarray(y * W, Math.min(H, y + FILAS) * W)]));
@@ -95,16 +100,17 @@ export function fondoDeFoto(rgb, arte, diseno = DISENO, letras = "claro") {
     if (cerca.has(v)) return cerca.get(v); let k = 0, menos = Infinity; const [r, g, b] = [v >> 11, v >> 5 & 63, v & 31];
     pal.forEach((p, i) => { const d = (2 * (r - (p >> 11))) ** 2 + (g - (p >> 5 & 63)) ** 2 + (2 * (b - (p & 31))) ** 2; if (d < menos) { menos = d; k = i; } }); cerca.set(v, k); return k;
   };
-  for (let y = 0; y < 120; y++) for (let x = 0; x < 160; x++) { const q = k => { const i = (y * 2 * W + x * 2) * 3 + k; return (rgb[i] + rgb[i + 3] + rgb[i + W * 3] + rgb[i + W * 3 + 3]) / 4; }; limpio[y * 160 + x] = parecido(a565(q(0), q(1), q(2), x, y)); }
+  for (let y = 0; y < 120; y++) for (let x = 0; x < 160; x++) { const q = k => { const i = (y * 2 * W + x * 2) * 3 + k; return (limpia[i] + limpia[i + 3] + limpia[i + W * 3] + limpia[i + W * 3 + 3]) / 4; }; limpio[y * 160 + x] = parecido(a565(q(0), q(1), q(2), x, y)); }
   paginas.push(limpio.subarray(0, 16000), limpio.subarray(16000), pagina([titulos[8]]));
   // En los peces, 0 es agua: el color que quedó en ese lugar se cambia por el que más se le parece
   const peces = Uint8Array.from(nadan, v => { if (v < 0) return 0; const k = lugar.get(v); if (k) return k; let m = 1, menos = Infinity; const a = pal[0]; pal.forEach((p, i) => { const d = (2 * ((a >> 11) - (p >> 11))) ** 2 + ((a >> 5 & 63) - (p >> 5 & 63)) ** 2 + (2 * ((a & 31) - (p & 31))) ** 2; if (i && d < menos) { menos = d; m = i; } }); return m; });
+  for (const m of mueven) { m.datos = pagina(m.vistas); delete m.vistas; }
   // Una página que empieza con 255 parece vacía para la calculadora: ese color cambia de lugar con uno que no empiece ninguna
   if (paginas.some(p => p[0] === 255)) {
     let otro = 254; while (paginas.some(p => p[0] === otro)) otro--;
-    [pal[otro], pal[255]] = [pal[255], pal[otro]]; for (const p of [...paginas, peces]) p.forEach((v, i) => { if (v === 255) p[i] = otro; else if (v === otro) p[i] = 255; });
+    [pal[otro], pal[255]] = [pal[255], pal[otro]]; for (const p of [...paginas, peces, ...mueven.map(m => m.datos)]) p.forEach((v, i) => { if (v === 255) p[i] = otro; else if (v === otro) p[i] = 255; });
   }
-  const ultimo = paginas[11]; paginas.length = 9; return {paleta: pal, paginas, limpio, ultimo, diseno, letras, capa: pone.fondo, peces};
+  const ultimo = paginas[11]; paginas.length = 9; return {paleta: pal, paginas, limpio, ultimo, diseno, letras, capa: pone.fondo, peces, mueven, efecto};
 }
 
 // Una foto de usuario: 60 por 60 puntos (RGB), con sus propios colores, como las hojas de dibujos
@@ -114,7 +120,8 @@ export function fotoDeUsuario(rgb) {
 }
 
 // Cómo se ve una foto de escritorio, sin reducir sus colores: para las miniaturas. Sin diseño, solo la foto
-export function muestra(rgb, arte, diseno, letras) {
+export function muestra(rgb, arte, diseno, letras, cual = 0) {
+  if (diseno && cual) ({rgb} = brota(rgb, cual, arte, diseno, componer(arte, diseno, letras).fondo));
   const o = new Uint8ClampedArray(W * H * 4), img = diseno ? encima(componer(arte, diseno, letras).fondo, rgb) : rgb; for (let i = 0; i < W * H; i++) { o[i * 4] = img[i * 3]; o[i * 4 + 1] = img[i * 3 + 1]; o[i * 4 + 2] = img[i * 3 + 2]; o[i * 4 + 3] = 255; } return o;
 }
 // Las letras de los iconos que mejor se leen en esa foto: claras, salvo que detrás de ellas casi todo sea muy claro

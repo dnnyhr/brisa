@@ -5,15 +5,16 @@ import {abrirArte} from "../web/nucleo/arte.js";
 import {armar, empacarNota, empacarSistema, DE_FABRICA} from "../web/nucleo/armar.js";
 import {leerDocumento, revisar, DISENO} from "../web/nucleo/datos.js";
 import {fondoDeFoto} from "../web/nucleo/fondos.js";
-import {empacarFondo} from "../web/nucleo/escritorio.js";
+import {empacarFondo, empacarEfecto} from "../web/nucleo/escritorio.js";
 const leer = f => fs.readFileSync(new URL(f, import.meta.url), "utf8");
 export const arte = abrirArte(JSON.parse(leer("../web/nucleo/arte.json"))), programa = leer("../web/nucleo/brisa.asm"), segundos = iso => Date.parse(iso + "Z") / 1000 - Date.UTC(1997, 0, 1) / 1000;
 export const limpio = revisar(leerDocumento(JSON.parse(leer("datos.json"))), arte).limpio, BRISA = armar(limpio, {programa, arte});
-export function fondoDe(nombre = "Paisaje", diseno = DISENO) { const f = arte.fondos.find(f => f.nombre === nombre), q = {nombre, ...fondoDeFoto(f.rgb, arte, diseno, f.letras ?? "claro")}; return {...empacarFondo(q, arte), q}; }
+// cual: el efecto. con: el arte, si lleva otros colores o adornos
+export function fondoDe(nombre = "Paisaje", diseno = DISENO, cual = 0, con = arte) { const f = arte.fondos.find(f => f.nombre === nombre), q = {nombre, ...fondoDeFoto(f.rgb, con, diseno, f.letras ?? "claro", cual)}; return {...empacarFondo(q, con), q, efecto: empacarEfecto(q)}; }
 // con: lo que llega de la app antes de abrir. m.press(tecla) usa una tecla; m.log dice lo que se escribió desde la última
 export function maquina({D = BRISA, fondo, iso = "2026-12-28T10:41:00", sistema = {}, antes = () => {}, basta = null}) {
-  const m = {t: segundos(iso), log: []}, c = m.c = new Calc(D.paginas, D.prog, () => m.t); c.pc = D.inicio;
-  if (fondo) c.ponFoto(fondo); limpio.notas.forEach((n, i) => { const k = "BrisaN" + String.fromCharCode(65 + i); c.ponVariable(k, empacarNota(n.texto, arte)); c.archiva(k); });
+  const m = {t: segundos(iso), log: [], D}, c = m.c = new Calc(D.paginas, D.prog, () => m.t); c.pc = D.inicio;
+  if (fondo) c.ponFoto(fondo); if (fondo?.efecto) c.ponFoto(fondo.efecto, 0x3A); limpio.notas.forEach((n, i) => { const k = "BrisaN" + String.fromCharCode(65 + i); c.ponVariable(k, empacarNota(n.texto, arte)); c.archiva(k); });
   c.ponVariable("BrisaSis", empacarSistema({...DE_FABRICA, inicio: false, animaciones: false, ...sistema})); antes(c);
   m.v = n => c.ram[0][D.ram[n] - 0xC000]; m.set = (n, v) => { c.ram[0][D.ram[n] - 0xC000] = v; };
   const vivo = () => c.done === null && !c.apagada && !m.log.includes(basta);

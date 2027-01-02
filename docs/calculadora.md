@@ -69,13 +69,20 @@ En dos emuladores (el propio y el núcleo de [Wabbitemu](https://github.com/sput
 
 Ninguno de los dos lleva el sistema de Texas Instruments: las llamadas que Brisa le hace están imitadas.
 
+## La 1.9.0, sin instalar
+
+- **Las rayas del cursor.** En la 1.8.0, al pasar el cursor sobre un efecto que se estaba dibujando salían rayas: se vio en la calculadora. Al quitar la flecha, el programa olvidaba qué pedazo estaba pintando. Se reprodujo en el emulador, y ahí ya no pasa.
+- **El efecto** crece una vez, al abrir Brisa, y queda como parte del fondo. Solo los Sigilo conservan un destello, que espera 1500 vueltas del programa después de cada tecla o movimiento del cursor.
+- **Los colores y los adornos.** Falta ver en la pantalla real los tonos, y si la lámpara, el CD y el vinil se mueven suave.
+- **El fondo** cambió de formato: después de instalarla hay que presionar «Guardar cambios» una vez. Cambiar el efecto, un color o un adorno envía el fondo completo.
+
 ## Cómo queda en la calculadora
 
 | Qué | Cómo |
 |---|---|
 | Páginas de Flash | La primera lleva el encabezado, y ella y las cuatro que siguen, el programa; las demás, letras e imágenes. En la memoria van hacia abajo, y Brisa averigua al abrir dónde quedó. |
-| Tamaño | Unos 197 KB. Aparte, unos 178 KB del fondo y hasta 21 KB del efecto. |
-| RAM | E740h a F5FBh, y tus datos justo antes (cerca de 1 KB), en la zona libre entre `FPS` y `OPS`. Si no hay sitio, avisa con el error de memoria del sistema y no empieza. |
+| Tamaño | Unos 197 KB. Aparte, unos 178 KB del fondo, hasta 16 KB más si lleva adornos que se mueven, y de 5 a 14 KB del efecto. |
+| RAM | E560h a F5FBh, y tus datos justo antes (cerca de 1 KB), en la zona libre entre `FPS` y `OPS`. Si no hay sitio, avisa con el error de memoria del sistema y no empieza. |
 | Lo que recuerda | Las tareas marcadas van en la variable `BrisaAju`. Si está archivada, no la toca. |
 | Ajustes | Cursor, inicio de sesión, efecto, animaciones, encendido, sonidos, los módulos apagados y la huella de la clave van en `BrisaSis`. Los escribe Brisa o el editor. |
 | Foto de perfil | `BrisaUsu`, archivada. Solo la cambia el editor. |
@@ -113,11 +120,11 @@ Al abrir, Brisa revisa la marca, el formato y el tamaño de `BrisaDat` antes de 
 
 ## El fondo y el efecto
 
-El fondo no cabe en la RAM, así que va al archivo en 24 variables, de `BrisaFA` a `BrisaFX`: 23 trozos de hasta 8 KB y una ficha con los colores, los lugares y el nombre. Todas llevan la misma huella. Brisa solo lo usa si están las 24, archivadas y con la misma huella; si no, dice que falta el fondo y que se envía desde la app.
+El fondo no cabe en la RAM, así que va al archivo en 26 variables, de `BrisaFA` a `BrisaFZ`: 23 trozos de hasta 8 KB, dos para los adornos que se mueven y una ficha con los colores, los lugares y el nombre. Todas llevan la misma huella. Brisa solo lo usa si están las 26, archivadas y con la misma huella; si no, dice que falta el fondo y que se envía desde la app.
 
 Al cambiarlo, el editor primero anula la ficha anterior y escribe la nueva de última. Así, si el envío se corta, no queda una mezcla de dos fondos que parezca entera. La calculadora guarda uno a la vez.
 
-El efecto va en hasta cuatro variables, de `BrisaEA` a `BrisaED`. Si falta una, o se hizo para otro acomodo, el escritorio se queda quieto.
+El efecto va en hasta cuatro variables, de `BrisaEA` a `BrisaED`. Solo dicen en qué orden aparece cada punto: el efecto ya terminado está pintado en el fondo. Si falta una, o es de otro acomodo, el fondo sale completo desde el principio.
 
 Brisa lee los puntos directo de la Flash, fila por fila.
 

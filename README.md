@@ -10,6 +10,8 @@
 > Las versiones anteriores ya se probaron ahí: las ventanas abren y cierran limpias con las teclas de la barra, cada toque escribe una sola letra, las notas se guardan y al encenderla vuelve directo a Brisa. Lo que todavía falta comprobar está en [docs/calculadora.md](docs/calculadora.md).
 >
 > La 1.8.0 trae inicio de sesión con foto y clave, cursor, panel de control, calculadora, papelera, nueve efectos, widgets que acomodas desde el editor y módulos que se apagan. Ya se instaló en la calculadora y el fondo llegó completo, pero lo nuevo solo se ha probado a fondo en el emulador.
+>
+> En el código ya está la 1.9.0: colores según tu fondo, seis adornos y el efecto como parte del fondo. También corrige las rayas que el cursor dejaba sobre los efectos. Todavía no se ha instalado en la calculadora.
 
 ## Qué hace
 
@@ -18,6 +20,7 @@
 | ![Escritorio](docs/escritorio.png) | **Escritorio.** Reloj con segundero, tu clase de ahora con los minutos que le quedan, o la próxima, y lo que tienes pendiente con los días que faltan. |
 | ![Inicio de sesión](docs/inicio.png) | **Inicio de sesión.** Tu foto, tu nombre y el mismo fondo de tu escritorio. Puede pedir una clave de hasta 8 números, y se puede quitar. La foto se cambia desde el editor. |
 | ![Widgets](docs/widgets.png) | **Widgets.** La luna de hoy, una pecera, el mes, el Pomodoro y lo que te falta por hacer. Tú eliges cuáles van, y dónde. |
+| ![Colores y adornos](docs/colores.png) | **Colores y adornos.** Las ventanas, la barra y el efecto toman el color de tu fondo, o el que elijas. De adorno hay un portarretratos con tu foto, una frase tuya, una planta, una lámpara de lava, un CD y un vinil. |
 | ![Horario](docs/horario.png) | **Horario.** Abre en el día de hoy y recorre la semana. |
 | ![Tareas](docs/tareas.png) | **Tareas.** ENTER las marca como hechas, y el editor se entera. |
 | ![Pendientes](docs/pendientes.png) | **Pendientes.** Pruebas, expos, trabajos, eventos o el tipo que escribas, con su descripción y los días que faltan. |
@@ -54,7 +57,7 @@ También tiene la app Hoy, que resume tu día.
 
 ### Tu escritorio y tus módulos
 
-En el editor, **Escritorio** muestra la pantalla de la calculadora, y ahí arrastras los accesos y los widgets a donde quieras. Puedes quitarlos, agregar otros o cambiar uno por otro. Las flechas de la calculadora se adaptan solas al nuevo orden. En **Módulos** apagas las partes que no usas, como el Pomodoro: desaparecen de la calculadora y vuelven iguales cuando las enciendes. Nada de esto obliga a instalar Brisa otra vez.
+En el editor, **Escritorio** muestra la pantalla de la calculadora, y ahí arrastras los accesos y los widgets a donde quieras. Puedes quitarlos, agregar otros o cambiar uno por otro. Las flechas de la calculadora se adaptan solas al nuevo orden. Ahí mismo, en **Colores**, cambias lo que es azul en Brisa; si no tocas nada, se queda como siempre. En **Módulos** apagas las partes que no usas, como el Pomodoro: desaparecen de la calculadora y vuelven iguales cuando las enciendes. Nada de esto obliga a instalar Brisa otra vez.
 
 ## El editor
 

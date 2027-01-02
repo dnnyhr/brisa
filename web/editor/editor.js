@@ -4,13 +4,15 @@ import {armar, claveDe, empacar, empacarPerfil, huellaClave, DE_FABRICA, EFECTOS
 import {leerDocumento, revisar, vacio, limpiarTexto, limpiarNota, fechaValida, TOPES, TIPOS, DIBUJOS, DISENO} from "../nucleo/datos.js";
 import {fondoDeFoto, muestra} from "../nucleo/fondos.js";
 import {empacarFondo, empacarEfecto} from "../nucleo/escritorio.js";
+import {conColores, colorPara, coloresDe, COLORES} from "../nucleo/tonos.js";
+import {conAdornos, renglones, FRASE} from "../nucleo/adornos.js";
 import {MODULOS, escritorioVisible} from "../nucleo/modulos.js";
 import {leer, respaldar, guardar, exportar, nativo} from "./almacen.js";
 import {vigilar, compatible, abrirEnlace} from "./calculadora.js";
 import {enviar, explicar} from "./enviar.js";
 import {Pantalla, TECLAS, ON, local} from "./pantalla.js";
 import {ponerTeclado} from "./teclado.js";
-import {prepararFoto, prepararPaisaje, prepararPerfil, rgbDe, letrasDe, hojaDePerfil, pintarPerfil} from "./fotos.js";
+import {prepararFoto, prepararPaisaje, prepararPerfil, prepararRetrato, puntosDeRetrato, rgbDe, letrasDe, hojaDePerfil, pintarPerfil} from "./fotos.js";
 import {verEscritorio} from "./escritorio.js";
 import {verHorario} from "./horario.js";
 
@@ -20,7 +22,7 @@ const copia = v => structuredClone(v), SIGNOS = [..."áéíóúñ¿¡²³√π±
 const tituloNota = t => { const s = limpiarNota(t).split("\n")[0].trim(); return s.length > 30 ? s.slice(0, 29) + "…" : s || "la nota"; };
 // Una nota que ya está en la calculadora se borra allá en el próximo envío
 const anotarBorrada = n => { if (n.casilla) doc.borradas.push({casilla: n.casilla, copia: n.copia}); }, borrarNota = n => { anotarBorrada(n); doc.notas.splice(doc.notas.indexOf(n), 1); };
-function deCero() { doc.notas.forEach(anotarBorrada); doc = {...vacio(), nombre: doc.nombre, fotos: doc.fotos, fondo: doc.fondo, diseno: doc.diseno, letras: doc.letras, dibujo: doc.dibujo, paisaje: doc.paisaje, enviado: doc.enviado, borradas: doc.borradas, sistema: doc.sistema, perfil: doc.perfil}; }
+function deCero() { doc.notas.forEach(anotarBorrada); doc = {...vacio(), nombre: doc.nombre, fotos: doc.fotos, fondo: doc.fondo, diseno: doc.diseno, letras: doc.letras, colores: doc.colores, retrato: doc.retrato, frase: doc.frase, dibujo: doc.dibujo, paisaje: doc.paisaje, enviado: doc.enviado, borradas: doc.borradas, sistema: doc.sistema, perfil: doc.perfil}; }
 
 // ---------------------------------------------------------------- Guardar y rearmar
 let guardando = Promise.resolve();
@@ -34,16 +36,17 @@ function anotar() { clearTimeout(porGuardar); porGuardar = setTimeout(guardarYa,
 globalThis.brisa = {guardarYa, pendiente: () => pendiente(), mandar: () => mandar()};
 addEventListener("pagehide", guardarYa); document.addEventListener("visibilitychange", () => { if (document.hidden) guardarYa(); });
 
-const claveVista = limpio => JSON.stringify([{...limpio, notas: limpio.notas.map(n => n.texto)}, doc.fondo, doc.fotos, doc.diseno, doc.letras, doc.dibujo, doc.sistema, doc.perfil]);
+const claveVista = limpio => JSON.stringify([{...limpio, notas: limpio.notas.map(n => n.texto)}, doc.fondo, doc.fotos, doc.diseno, doc.letras, doc.colores, doc.retrato, doc.frase, doc.dibujo, doc.sistema, doc.perfil]);
 // Los fondos que hay para elegir: los de Brisa y las fotos. Sus puntos se preparan una vez
 const fondos = () => [...arte.fondos, ...doc.fotos], elFondo = () => fondos().find(f => f.nombre === doc.fondo) ?? arte.fondos[0], puntosDe = f => rgbs.get(f.imagen ?? f.nombre), visible = () => escritorioVisible(doc.diseno, ajustes().apagados), letrasEn = f => letrasDe(f, puntosDe(f), visible(), doc.letras);
-async function prepararFondos() { let nuevos = false; for (const f of fondos()) if (!puntosDe(f)) { rgbs.set(f.imagen ?? f.nombre, await rgbDe(f)); nuevos = true; } return nuevos; }
+async function prepararFondos() { let nuevos = false; for (const f of fondos()) if (!puntosDe(f)) { rgbs.set(f.imagen ?? f.nombre, await rgbDe(f)); nuevos = true; } if (doc.retrato && !rgbs.has(doc.retrato)) { rgbs.set(doc.retrato, await puntosDeRetrato(doc.retrato)); nuevos = true; } return nuevos; }
+// El arte de Brisa con los colores que le tocan a ese fondo, y con los adornos de quien lo usa
+const deVerdad = f => Object.fromEntries(Object.keys(COLORES).map(k => [k, colorPara(doc.colores[k], puntosDe(f))])), arteDe = f => conAdornos(conColores(arte, deVerdad(f)), {foto: rgbs.get(doc.retrato), frase: doc.frase});
 // El fondo y el efecto que van a la calculadora: dependen de dónde está cada cosa en el escritorio
 let hechos = {};
 function armarEscritorio() {
-  const f = elFondo(), d = visible(), letras = letrasEn(f), clave = JSON.stringify([f.nombre, f.imagen ?? "", d, letras]);
-  if (hechos.fondo !== clave) { const q = fondoDeFoto(puntosDe(f), arte, d, letras); fondo = empacarFondo({nombre: f.nombre, ...q}, arte); hechos = {fondo: clave, listo: q}; }
-  if (hechos.efecto !== doc.dibujo) { efecto = empacarEfecto(doc.dibujo, hechos.listo, arte); hechos.efecto = doc.dibujo; }
+  const f = elFondo(), d = visible(), letras = letrasEn(f), clave = JSON.stringify([f.nombre, f.imagen ?? "", d, letras, deVerdad(f), doc.retrato, doc.frase, doc.dibujo]);
+  if (hechos.fondo === clave) return; const a = arteDe(f), q = fondoDeFoto(puntosDe(f), a, d, letras, doc.dibujo); fondo = empacarFondo({nombre: f.nombre, ...q}, a); efecto = empacarEfecto(q); hechos = {fondo: clave};
 }
 async function rearmar(forzar = false) {
   clearTimeout(porArmar); porArmar = 0;
@@ -134,11 +137,15 @@ const VISTAS = {
   escritorio: () => {
     const f = elFondo(), rgb = puntosDe(f), letras = rgb && letrasEn(f);
     return [cabeza("Escritorio", "Pon lo que uses y acomódalo a tu gusto. Llega a la calculadora con «Guardar cambios», sin volver a instalar Brisa.", h("button", {type: "button", id: "de-fabrica", disabled: JSON.stringify(doc.diseno) === JSON.stringify(DISENO), onclick: () => cambiar(() => { doc.diseno = copia(DISENO); }, "Volví al acomodo de fábrica.")}, "Como venía")),
-      h("section", {className: "tarjeta escritorio"}, rgb ? verEscritorio({arte, diseno: doc.diseno, apagados: ajustes().apagados, letras, rgb, avisar, cambiar: (fn, deshacer) => fn ? cambiar(() => { doc.diseno = copia(doc.diseno); fn(doc.diseno); }, deshacer) : dibujar()}) : h("p", {className: "nada"}, "Preparando tu fondo…")),
+      h("section", {className: "tarjeta escritorio"}, rgb ? verEscritorio({arte: arteDe(f), diseno: doc.diseno, apagados: ajustes().apagados, letras, rgb, avisar, cambiar: (fn, deshacer) => fn ? cambiar(() => { doc.diseno = copia(doc.diseno); fn(doc.diseno); }, deshacer) : dibujar()}) : h("p", {className: "nada"}, "Preparando tu fondo…")),
+      deAdorno(),
+      h("section", {className: "tarjeta colores"}, h("h2", {}, "Colores"), h("p", {}, "Cambia lo que es azul en Brisa. La claridad de cada color se queda igual, para que todo se siga leyendo."),
+        h("div", {className: "botones"}, h("button", {type: "button", ariaPressed: String(Object.values(doc.colores).every(v => v === "fondo")), onclick: () => cambiar(() => { for (const k in COLORES) doc.colores[k] = "fondo"; })}, "Todo según el fondo"), h("button", {type: "button", ariaPressed: String(Object.values(doc.colores).every(v => !v)), onclick: () => cambiar(() => { doc.colores = {...COLORES}; })}, "Todo como siempre")),
+        rgb ? [["ventanas", "Ventanas y widgets"], ["barra", "Barra de tareas"], ["efecto", "Efecto"]].map(([k, t]) => filaDeColor(k, t, coloresDe(rgb))) : null),
       h("section", {className: "tarjeta"}, h("h2", {}, "Letras de los iconos"), h("div", {className: "botones"}, [["", "Automáticas"], ["claro", "Claras"], ["oscuro", "Oscuras"]].map(([v, t]) => h("button", {type: "button", ariaPressed: String(doc.letras === v), onclick: () => cambiar(() => { doc.letras = v; })}, t)))),
       h("section", {className: "tarjeta"}, h("h2", {}, "Efecto"), h("div", {className: "botones"}, botonEfecto(0)),
       FAMILIAS.map(f => h("div", {className: "familia", role: "group", ariaLabel: f}, h("h3", {}, f), h("div", {className: "botones"}, EFECTOS.flatMap((t, v) => t.startsWith(f + ": ") ? [botonEfecto(v)] : [])))),
-      h("p", {}, ["El fondo se queda quieto, y en la calculadora no se guarda ningún efecto.", "Listones de luz que cruzan la pantalla y se van con un brillo.", "Pasto que crece desde abajo, con margaritas, rocío y una catarina.", "Gotas de agua que van cayendo en el vidrio.", "Trazos de tinta que crecen desde los costados, al estilo Frutiger Metro.", "Una mata de dos tintas que crece desde los costados, con una flor y mariposas.", "Cintas de colores planos que crecen con dianas y hojas.", "Cromo que escurre por los lados, se junta abajo y se levanta en puntas.", "Cromo trenzado: las garras salen disparadas de una en una.", "Gotas de cromo que se hinchan y se funden en un marco."][doc.dibujo], !doc.dibujo ? "" : !ajustes().efecto || !ajustes().animaciones ? " Ahora está apagado en la calculadora: elígelo otra vez para encenderlo." : " Crece detrás de todo, y la calculadora solo guarda este."))];
+      h("p", {}, ["El fondo se queda como es.", "Listones de luz que cruzan la pantalla.", "Pasto que crece desde abajo, con margaritas, rocío y una catarina.", "Gotas de agua que van cayendo en el vidrio.", "Trazos de tinta que crecen desde los costados, al estilo Frutiger Metro.", "Una mata de dos tintas que crece desde los costados, con una flor y mariposas.", "Cintas de colores planos que crecen con dianas y hojas.", "Cromo que escurre por los lados, se junta abajo y se levanta en puntas.", "Cromo trenzado: las garras salen disparadas de una en una.", "Gotas de cromo que se hinchan y se funden en un marco."][doc.dibujo], !doc.dibujo ? "" : !ajustes().animaciones ? " Las animaciones están apagadas, así que aparece ya completo." : doc.dibujo >= 7 ? " Crece al abrir Brisa y se queda como parte del fondo. Después solo se mueve un destello, que espera mientras usas la calculadora." : " Crece al abrir Brisa y se queda como parte del fondo."))];
   },
   modulos: () => [cabeza("Módulos", "Piezas de Brisa que puedes quitar y poner. Lo que apagues desaparece de la calculadora con «Guardar cambios», sin volver a instalarla, y vuelve igual cuando lo enciendas."),
     MODULOS.map((m, i) => { const bit = 1 << i, puesto = !(ajustes().apagados & bit); return h("section", {className: "tarjeta modulo" + (puesto ? "" : " apagado")},
@@ -150,7 +157,7 @@ const VISTAS = {
     zona.ondragover = e => { e.preventDefault(); zona.classList.add("encima"); }; zona.ondragleave = () => zona.classList.remove("encima"); zona.ondrop = e => { e.preventDefault(); zona.classList.remove("encima"); subir(e.dataTransfer.files[0]); };
     return [cabeza("Fondos", "La calculadora guarda solo el que elijas, así que no gasta espacio en los demás. Cambiarlo tarda más que enviar tus datos."),
       h("div", {className: "galeria"}, fondos().map(t => {
-        const foto = t.imagen && t, lienzo = h("canvas", {width: 320, height: 240}), listo = puntosDe(t); if (listo) lienzo.getContext("2d").putImageData(new ImageData(muestra(listo, arte, visible(), letrasEn(t)), 320, 240), 0, 0); const usado = doc.fondo === t.nombre;
+        const foto = t.imagen && t, lienzo = h("canvas", {width: 320, height: 240}), listo = puntosDe(t); if (listo) lienzo.getContext("2d").putImageData(new ImageData(muestra(listo, arteDe(t), visible(), letrasEn(t), doc.dibujo), 320, 240), 0, 0); const usado = doc.fondo === t.nombre;
         return h("div", {className: "fondo" + (usado ? " usado" : "")}, h("button", {type: "button", className: "mini", ariaPressed: String(usado), ariaLabel: `Usar ${t.nombre}`, onclick: () => cambiar(() => { doc.fondo = t.nombre; })}, lienzo),
           h("div", {className: "pie"}, foto ? h("input", {value: foto.nombre, ariaLabel: "Nombre de la foto", maxLength: 20, autocomplete: "off", onchange: e => renombrar(foto, e.target)}) : h("strong", {}, t.nombre), usado ? h("span", {className: "plazo cerca"}, "En uso") : null,
             foto ? quitar(foto.nombre, () => cambiar(() => { doc.fotos = doc.fotos.filter(x => x !== foto); if (doc.fondo === foto.nombre) doc.fondo = "Paisaje"; }, `Quité «${foto.nombre}».`)) : null));
@@ -178,6 +185,23 @@ const VISTAS = {
     h("section", {className: "tarjeta"}, h("h2", {}, "Sobre Brisa"), h("p", {}, "Brisa es un escritorio para la TI-84 Plus C Silver Edition. Lo que ves a la derecha es el programa real, corriendo en un emulador."),
       h("p", {}, "Lo que escribes se guarda solo aquí. «Guardar cambios» lo lleva a una calculadora que ya tenga Brisa, con tus fotos y tus ajustes; trae las tareas que marcaste, las notas que escribiste y los ajustes que cambiaste allá, y pone el reloj en hora. El editor todavía no instala Brisa. El Chat llega en una próxima versión."))],
 };
+// ---------------------------------------------------------------- Colores y adornos
+function filaDeColor(k, titulo, delFondo) {
+  const v = doc.colores[k], poner = c => cambiar(() => { doc.colores[k] = c; }), mio = v.startsWith("#"), gota = (c, solo) => h("span", {className: "tono" + (solo ? " solo" : ""), style: `background:${c}`});
+  return h("div", {className: "familia", role: "group", ariaLabel: titulo}, h("h3", {}, titulo), h("div", {className: "botones"},
+    h("button", {type: "button", ariaPressed: String(!v), onclick: () => poner("")}, "El de siempre"), h("button", {type: "button", ariaPressed: String(v === "fondo"), onclick: () => poner("fondo")}, gota(delFondo[0]), "Según el fondo"),
+    delFondo.slice(1).map((c, i) => h("button", {type: "button", ariaPressed: String(v === c), ariaLabel: `${titulo}: otro color del fondo, ${i + 2}`, title: "Otro color del fondo", onclick: () => poner(c)}, gota(c, true))),
+    h("label", {className: "boton" + (mio && !delFondo.slice(1).includes(v) ? " puesto" : "")}, mio ? gota(v) : null, "Elegir color", h("input", {type: "color", id: `color-${k}`, ariaLabel: `${titulo}: elegir color`, value: mio ? v : delFondo[0], onchange: e => poner(e.target.value)}))));
+}
+// La foto y la frase, si están puestas
+function deAdorno() {
+  const hay = id => doc.diseno.widgets.some(w => w.id === id), foto = hay("foto"), frase = hay("frase"); if (!foto && !frase) return null; const aviso = h("p", {className: "error"}), revisa = () => { const no = [...doc.frase].find(c => !arte.letras.includes(c)); aviso.textContent = !doc.frase.trim() ? "" : no ? `Brisa no puede mostrar «${no}».` : renglones(arte, doc.frase) ? "" : "No cabe en el widget: usa menos palabras, o más cortas."; }; revisa();
+  return h("section", {className: "tarjeta"}, h("h2", {}, "Tus adornos"),
+    foto ? h("div", {}, h("strong", {}, "La foto del portarretratos"), h("div", {className: "botones"}, h("label", {className: "boton" + (doc.retrato ? " puesto" : "")}, doc.retrato ? "Cambiar mi foto" : "Usar una foto mía", h("input", {type: "file", accept: "image/*,.heic", id: "marco", onchange: e => enmarcar(e.target.files[0])})), doc.retrato ? h("button", {type: "button", onclick: () => cambiar(() => { doc.retrato = ""; }, "Quité la foto del portarretratos.")}, "Quitarla") : null)) : null,
+    frase ? h("label", {}, "Tu frase", h("input", {id: "frase", value: doc.frase, maxLength: 60, autocomplete: "off", placeholder: FRASE, oninput: e => { doc.frase = e.target.value; revisa(); tocar(); }, onchange: () => cambiar(() => {})})) : null, frase ? aviso : null);
+}
+async function enmarcar(archivo) { if (!archivo) return; try { const imagen = await prepararRetrato(archivo); cambiar(() => { doc.retrato = imagen; }); } catch (e) { avisar(e.message, null, true); } }
+
 // ---------------------------------------------------------------- Ajustes
 const ajustes = () => doc.sistema ?? DE_FABRICA;
 const FAMILIAS = [...new Set(EFECTOS.filter(t => t.includes(": ")).map(t => t.split(": ")[0]))];

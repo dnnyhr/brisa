@@ -8,6 +8,7 @@ import math
 import os
 from collections import Counter
 
+import adornos
 import escena
 import imagenes as im
 import letras
@@ -354,7 +355,7 @@ def piezas():
         sale += [ralo([px[i // 5 * 80 + y][i % 5 * 64:i % 5 * 64 + PW] for y in range(PH)]) for i in range(len(hoja_))]
     px = escena.layer(escena.reloj(0, 0) + escena.glass(120, 0, 108, 44) + escena.barra())
     return {"accesos": [{"id": k, "nombre": n, "claro": sale[4 * i:4 * i + 2], "oscuro": sale[4 * i + 2:4 * i + 4]} for i, (k, n) in enumerate(DIRECTOS)],
-            "reloj": ralo([r[:108] for r in px[:88]]), "cristal": ralo([r[120:228] for r in px[:44]]), "barra": ralo(px[200:]), **otros_cristales()}
+            "reloj": ralo([r[:108] for r in px[:88]]), "cristal": ralo([r[120:228] for r in px[:44]]), "barra": ralo(px[200:]), **otros_cristales(), "marco": ralo(marco()[0]), **{k: ralo(v) for k, v in ADORNOS[0].items()}}
 
 
 def otros_cristales():
@@ -381,6 +382,13 @@ def peces():
     return {"ancho": p["ancho"], "alto": p["alto"], "cuadros": p["cuadros"], "datos": p["peces"]}
 
 
+def marco():
+    """El portarretratos: su cristal, qué parte de la foto se ve en cada punto y el brillo que va encima. La foto la pone la app"""
+    px = escena.layer(escena.glass(0, 0, 108, 88) + '<rect x="120" y="4" width="100" height="80" rx="4.500" fill="#fff"/>'
+                      '<rect x="3" y="95" width="102" height="82" rx="5.500" fill="none" stroke="#fff" stroke-opacity=".95" stroke-width="2.200"/><path d="M8 97h92q4 0 4 4v11Q54 124 4 110V101q0-4 4-4z" fill="#fff" fill-opacity=".26"/>')
+    return [r[:108] for r in px[:88]], bytes(max(0, min(255, round(a * 255))) for r in px[:88] for _, a in r[116:224]), [r[:108] for r in px[92:180]]
+
+
 def paisajes():
     """Los fondos que trae la app, sin nada encima"""
     return [{"nombre": n, "letras": l, "rgb": b64(bytes(min(255, round(v)) for r in escena.draw(escena.backdrop(n.lower())) for c in r for v in c))} for n, l in (("Paisaje", "oscuro"), ("Noche", "claro"))]
@@ -397,6 +405,8 @@ def efectos():
 
 
 def main():
+    global ADORNOS
+    ADORNOS = adornos.piezas(escena.layer)
     fonts, tam = [], 0
     for weight in (500, 700):  # cada letra en su pagina: tabla de direcciones y dibujos
         index, body, glyphs = b"", b"", letras.pack(letras.font(weight))
@@ -412,7 +422,7 @@ def main():
     art = {
         "letras": letras.LETTERS, "signos": letras.CHARS, "fuentes": fonts,
         "marcos": marcos(), "menu": b64(menu_tiles()), "apps": b64(app_tiles()), "pomo": b64(pomo_tiles()), "bola": b64(esfera_grande()), "hojas": hojas(gente[0]), "usuarios": [[n, b64(g)] for n, g in zip(("Hoja", "Flor", "Pez", "Globo", "Cohete", "Planeta"), gente)], "fondos": paisajes(), "piezas": piezas(), "tablas": [one, two],
-        "efectos": efectos(), "peces": peces(),
+        "efectos": efectos(), "peces": peces(), "adornos": {"marco": {"mascara": b64(marco()[1]), "brillo": ralo(marco()[2])}, **{k: {**v, "datos": ralo(v["datos"])} for k, v in ADORNOS[1].items()}},
         "opciones": [n for _, n in MENU] + [EXIT], "lugares": {"accesos": SPOTS, "widgets": [list(w) for w in escena.WIDGETS], "barra": [list(b) for b in escena.BAR], "ventana": [escena.WX, escena.WY, escena.WW, escena.WH]}, "nTitulos": len(escena.APPS) + 1, "tiras": escena.STRIPS, "lugarMenu": [MX, MY, MW, MH],
         "simbolos": {
             "NFILAS": ROWS, "NPAGS": -(-H // ROWS), "PW": PW, "PH": PH, "TX": escena.TX, "TY": escena.TY, "TW": escena.TW, "TH": escena.TH,

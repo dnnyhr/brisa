@@ -1,4 +1,5 @@
 // Limpia y revisa lo que se escribe en el editor. Nunca lanza errores: devuelve lo que sirve y la lista de lo que falta.
+import {COLORES, ordenarColores} from "./tonos.js";
 export const DIAS = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"];
 export const DIAS_LARGOS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
 export const TOPES = {clasesPorDia: 7, tareas: 20, pendientes: 20, notas: 20, nota: 999, fotos: 3};
@@ -26,7 +27,9 @@ export const ordenarSistema = v => v && typeof v === "object" ? Object.fromEntri
 // El escritorio: los accesos directos y los widgets que hay, y dónde va cada uno. En el orden en que los conoce el programa
 export const ACCESOS = [["apps", "Apps"], ["hoy", "Hoy"], ["horario", "Horario"], ["notas", "Notas"], ["tareas", "Tareas"], ["ajustes", "Ajustes"], ["pendientes", "Pendientes"], ["archivos", "Archivos"], ["calculadora", "Cálculos"]].map(([id, nombre]) => ({id, nombre, w: 60, h: 80}));
 export const WIDGETS = [{id: "reloj", nombre: "Reloj y fecha", w: 108, h: 88}, {id: "clase", nombre: "Próxima clase", w: 108, h: 44}, {id: "pendiente", nombre: "Próximo pendiente", w: 108, h: 44},
-  {id: "pomodoro", nombre: "Pomodoro", w: 108, h: 44, modulo: "pomodoro"}, {id: "pecera", nombre: "Pecera", w: 108, h: 88}, {id: "porhacer", nombre: "Tareas por hacer", w: 108, h: 44}, {id: "luna", nombre: "Luna de hoy", w: 108, h: 88}, {id: "mes", nombre: "Este mes", w: 108, h: 88}];  // en el orden en que el programa los conoce
+  {id: "pomodoro", nombre: "Pomodoro", w: 108, h: 44, modulo: "pomodoro"}, {id: "pecera", nombre: "Pecera", w: 108, h: 88}, {id: "porhacer", nombre: "Tareas por hacer", w: 108, h: 44}, {id: "luna", nombre: "Luna de hoy", w: 108, h: 88}, {id: "mes", nombre: "Este mes", w: 108, h: 88},
+  // Los de adorno: el programa no los cuenta entre los lugares, así que las flechas no se detienen en ellos
+  ...[["foto", "Portarretratos", 108, 88], ["frase", "Frase", 108, 44], ["planta", "Planta", 52, 88], ["lava", "Lámpara de lava", 52, 88], ["disco", "CD", 72, 72], ["vinil", "Vinil", 72, 72]].map(([id, nombre, w, h]) => ({id, nombre, w, h, adorno: true}))];  // en el orden en que el programa los conoce
 export const DISENO = {accesos: [["apps", 8, 13], ["hoy", 70, 13], ["horario", 132, 13], ["notas", 8, 95], ["tareas", 70, 95], ["ajustes", 132, 95]].map(([id, x, y]) => ({id, x, y})), widgets: [["reloj", 204, 8], ["clase", 204, 102], ["pendiente", 204, 152]].map(([id, x, y]) => ({id, x, y}))};
 export const TOPE_ACCESOS = 6, ANCHO_ESCRITORIO = 320, ALTO_ESCRITORIO = 205;
 const medida = id => ACCESOS.find(a => a.id === id) ?? WIDGETS.find(a => a.id === id);
@@ -41,16 +44,18 @@ export function lugarLibre({id, x, y}, otros) {
   for (let b = 0; b <= ALTO_ESCRITORIO - h; b++) for (let a = 0; a <= ANCHO_ESCRITORIO - w; a++) { const d = (a - x) ** 2 + (b - y) ** 2; if (d < menos && cabeEn({id, x: a, y: b}, otros)) { menos = d; mejor = {id, x: a, y: b}; } }
   return mejor;
 }
+// Cuántas cosas se pueden elegir con las flechas: los adornos no cuentan, y siempre tiene que haber una
+export const seUsan = d => d.accesos.length + d.widgets.filter(w => !medida(w.id).adorno).length;
 // El que trae un respaldo. Lo que no sirve se quita; si no queda nada, o no trae, el de fábrica
 export function ordenarDiseno(v) {
   const sale = {accesos: [], widgets: []}, todos = []; if (!v || typeof v !== "object") return structuredClone(DISENO);
   for (const [k, lista, tope] of [["accesos", ACCESOS, TOPE_ACCESOS], ["widgets", WIDGETS, WIDGETS.length]]) for (const a of Array.isArray(v[k]) ? v[k] : []) {
     if (!a || !lista.some(l => l.id === a.id) || sale[k].length >= tope || !cabeEn(a, todos)) continue; const b = {id: a.id, x: a.x, y: a.y}; sale[k].push(b); todos.push(b);
   }
-  return todos.length ? sale : structuredClone(DISENO);
+  return seUsan(sale) ? sale : structuredClone(DISENO);
 }
 
-export const vacio = () => ({formato: 2, ejemplo: false, nombre: "", horario: [], tareas: [], pendientes: [], notas: [], fondo: "Paisaje", borradas: [], fotos: [], paisaje: "", recuerdo: null, sistema: null, diseno: structuredClone(DISENO), letras: "", dibujo: 1, perfil: "", enviado: null, foto: ""});
+export const vacio = () => ({formato: 2, ejemplo: false, nombre: "", horario: [], tareas: [], pendientes: [], notas: [], fondo: "Paisaje", borradas: [], fotos: [], paisaje: "", recuerdo: null, sistema: null, diseno: structuredClone(DISENO), colores: {...COLORES}, retrato: "", frase: "", letras: "", dibujo: 1, perfil: "", enviado: null, foto: ""});
 
 const IMAGEN = /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/;
 // Acepta un respaldo de esta app o de versiones anteriores: los exámenes pasan a pendientes y las fórmulas de cada materia, a una nota
@@ -70,7 +75,7 @@ export function leerDocumento(j) {
   if (["Paisaje", "Noche", ...d.fotos.map(x => x.nombre)].includes(j.fondo)) d.fondo = j.fondo;
   if (j.paisaje === "dibujo" || IMAGEN.test(j.paisaje ?? "")) d.paisaje = j.paisaje;
   if (Array.isArray(j.recuerdo) && j.recuerdo.every(n => Number.isInteger(n) && n >= 0 && n < 256)) d.recuerdo = j.recuerdo;
-  d.sistema = ordenarSistema(j.sistema); d.diseno = ordenarDiseno(j.diseno); d.dibujo = Number.isInteger(j.dibujo) && j.dibujo >= 0 && j.dibujo < EFECTOS.length ? j.dibujo : d.sistema?.efecto ?? 1;  // dibujo: el efecto que se envía; sistema.efecto es 0 si está apagado
+  d.sistema = ordenarSistema(j.sistema); d.diseno = ordenarDiseno(j.diseno); d.colores = ordenarColores(j.colores); d.retrato = typeof j.retrato === "string" && IMAGEN.test(j.retrato) ? j.retrato : ""; d.frase = typeof j.frase === "string" ? j.frase.slice(0, 60) : ""; d.dibujo = Number.isInteger(j.dibujo) && j.dibujo >= 0 && j.dibujo < EFECTOS.length ? j.dibujo : d.sistema?.efecto ?? 1;  // dibujo: el efecto que se envía; sistema.efecto es 0 si está apagado
   if (["claro", "oscuro"].includes(j.letras)) d.letras = j.letras;  // letras: vacío es lo que mejor se lea en ese fondo
   // La foto de usuario: una imagen, el nombre de un dibujo, o nada si no se ha elegido
   if (DIBUJOS.includes(j.perfil) || IMAGEN.test(j.perfil ?? "")) d.perfil = j.perfil;

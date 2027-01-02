@@ -46,11 +46,18 @@ export async function prepararPaisaje(archivo) {
 // Los puntos de una foto guardada, o de un fondo de Brisa, a 320 por 240
 export async function rgbDe(fondo) {
   if (fondo.rgb) return fondo.rgb;
-  if (!listos.has(fondo.imagen)) {
-    const i = await abrir(fondo.imagen), d = encajar(i, i.naturalWidth, i.naturalHeight, 320, 240).getContext("2d").getImageData(0, 0, 320, 240).data, rgb = new Uint8Array(230400);
-    for (let k = 0; k < 76800; k++) { rgb[k * 3] = d[k * 4]; rgb[k * 3 + 1] = d[k * 4 + 1]; rgb[k * 3 + 2] = d[k * 4 + 2]; }
-    listos.set(fondo.imagen, rgb); if (listos.size > 8) listos.delete(listos.keys().next().value);
-  }
+  if (!listos.has(fondo.imagen)) { listos.set(fondo.imagen, await puntos(fondo.imagen, 320, 240)); if (listos.size > 8) listos.delete(listos.keys().next().value); }
   return listos.get(fondo.imagen);
 }
+async function puntos(url, W, H) {
+  const i = await abrir(url), d = encajar(i, i.naturalWidth, i.naturalHeight, W, H).getContext("2d").getImageData(0, 0, W, H).data, rgb = new Uint8Array(W * H * 3);
+  for (let k = 0; k < W * H; k++) { rgb[k * 3] = d[k * 4]; rgb[k * 3 + 1] = d[k * 4 + 1]; rgb[k * 3 + 2] = d[k * 4 + 2]; } return rgb;
+}
+// La foto del portarretratos: 108 por 88 puntos en la calculadora
+export async function prepararRetrato(archivo) {
+  if (archivo.size > 80 * 1024 * 1024) throw Error("Esa foto es demasiado grande.");
+  const url = URL.createObjectURL(archivo);
+  try { const i = await abrir(url); return encajar(i, i.naturalWidth, i.naturalHeight, 432, 352).toDataURL("image/jpeg", .9); } finally { URL.revokeObjectURL(url); }
+}
+export const puntosDeRetrato = url => puntos(url, 108, 88);
 export const letrasDe = (fondo, rgb, diseno, letras) => letras || fondo.letras || letrasPara(rgb, diseno);

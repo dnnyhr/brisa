@@ -1,7 +1,7 @@
 // El escritorio, para acomodarlo con el ratón o con las flechas: se arrastran los accesos y los widgets, se agregan, se quitan y se cambian. Lo que queda es lo que se envía con el fondo.
 import {h} from "./util.js";
 import {muestra} from "../nucleo/fondos.js";
-import {ACCESOS, WIDGETS, DISENO, TOPE_ACCESOS, ANCHO_ESCRITORIO as W, ALTO_ESCRITORIO as ALTO, cabeEn, lugarLibre} from "../nucleo/datos.js";
+import {ACCESOS, WIDGETS, DISENO, TOPE_ACCESOS, ANCHO_ESCRITORIO as W, ALTO_ESCRITORIO as ALTO, cabeEn, lugarLibre, seUsan} from "../nucleo/datos.js";
 import {sinWidget} from "../nucleo/modulos.js";
 const TODOS = [...ACCESOS, ...WIDGETS], de = id => TODOS.find(t => t.id === id), esAcceso = id => ACCESOS.some(a => a.id === id);
 let elegido = "", enfocar = false;
@@ -12,6 +12,7 @@ const suelta = d => { const o = new Uint8ClampedArray(d.length); for (let i = 0;
 function dibujo(id, arte, letras) {
   const {w, h: alto} = de(id); if (esAcceso(id)) return lienzo(w, alto, suelta(arte.piezas.accesos.find(a => a.id === id)[letras][0]));
   const c = lienzo(w, alto, suelta(arte.piezas[id] ?? arte.piezas.cristal)), cx = c.getContext("2d"), escribe = (t, y, color, x = 7) => { cx.fillStyle = color; cx.fillText(t, x, y); }, medio = (t, y) => { cx.textAlign = "center"; escribe(t, y, "#fff", 54); };
+  if (de(id).adorno) return c;
   cx.font = "700 11px 'Helvetica Neue', Arial";
   if (id === "reloj") { cx.strokeStyle = "#0b3a5c"; cx.lineCap = "round"; for (const [x, y, g] of [[67, 25, 3], [47, 21, 2]]) { cx.lineWidth = g; cx.beginPath(); cx.moveTo(54, 35); cx.lineTo(x, y); cx.stroke(); } medio("La fecha", 81); }
   else if (id === "luna") medio("La de hoy", 81);
@@ -32,7 +33,7 @@ export function verEscritorio({arte, diseno, apagados, letras, rgb, cambiar, avi
   const puestos = todosDe(diseno), mesa = h("div", {className: "mesa", role: "group", ariaLabel: "Tu escritorio"}), fondo = lienzo(W, 240, muestra(rgb, arte, {accesos: [], widgets: []}, letras)); mesa.append(fondo); if (!puestos.some(p => p.id === elegido)) elegido = "";
   enfocar ||= !!elegido && document.activeElement?.dataset.pieza === elegido;
   const guardar = (id, x, y) => { elegido = id; enfocar = true; cambiar(d => { const p = todosDe(d).find(p => p.id === id); p.x = x; p.y = y; ordenar(d.accesos); ordenar(d.widgets); }); };
-  const quitar = id => { if (puestos.length === 1) return avisar("Deja al menos una cosa en el escritorio."); elegido = ""; cambiar(d => { for (const k of ["accesos", "widgets"]) d[k] = d[k].filter(p => p.id !== id); }, `Quité ${de(id).nombre} del escritorio.`); };
+  const quitar = id => { if (!seUsan({accesos: diseno.accesos.filter(p => p.id !== id), widgets: diseno.widgets.filter(p => p.id !== id)})) return avisar("Deja al menos un acceso o un widget que no sea de adorno."); elegido = ""; cambiar(d => { for (const k of ["accesos", "widgets"]) d[k] = d[k].filter(p => p.id !== id); }, `Quité ${de(id).nombre} del escritorio.`); };
   for (const p of puestos) {
     const {w, h: alto, nombre} = de(p.id), otros = puestos.filter(o => o !== p), b = h("button", {type: "button", className: "pieza" + (p.id === elegido ? " elegida" : "") + (sinWidget(p.id, apagados) ? " apagada" : ""), ariaPressed: String(p.id === elegido), ariaLabel: `${nombre}${sinWidget(p.id, apagados) ? ", apagado en Módulos" : ""}. Columna ${p.x}, fila ${p.y}`, title: nombre, "data-pieza": p.id}, dibujo(p.id, arte, letras));
     const lugar = (x, y) => { b.style.left = `${x / W * 100}%`; b.style.top = `${y / 240 * 100}%`; }; b.style.width = `${w / W * 100}%`; b.style.height = `${alto / 240 * 100}%`; lugar(p.x, p.y);
@@ -67,5 +68,5 @@ export function verEscritorio({arte, diseno, apagados, letras, rgb, cambiar, avi
   const p = puestos.find(p => p.id === elegido), sobran = falta.filter(t => esAcceso(t.id));
   const barra = p ? h("div", {className: "elegido"}, h("strong", {}, de(p.id).nombre), esAcceso(p.id) && sobran.length ? h("label", {}, "Cambiar por ", h("select", {id: "cambiar-acceso", onchange: e => { const n = e.target.value; if (!n) return; elegido = n; cambiar(d => { d.accesos.find(a => a.id === p.id).id = n; }); }}, h("option", {value: ""}, "otro acceso…"), sobran.map(t => h("option", {value: t.id}, t.nombre)))) : null,
     h("button", {type: "button", className: "peligro", id: "quitar-pieza", onclick: () => quitar(p.id)}, "Quitar")) : h("p", {className: "elegido nada"}, "Arrastra lo que quieras mover. Con un clic lo eliges, y las flechas lo mueven de a poco.");
-  return [mesa, barra, h("div", {className: "cajones"}, grupo("Accesos", falta.filter(t => esAcceso(t.id)), lleno ? `Ya hay ${TOPE_ACCESOS}, los que caben. Quita uno o cámbialo por otro.` : ""), grupo("Widgets", falta.filter(t => !esAcceso(t.id)), falta.some(t => !esAcceso(t.id)) ? "Pon los que quepan. Para hacer lugar, quita accesos o junta lo que hay." : "Ya están todos puestos."))];
+  return [mesa, barra, h("div", {className: "cajones"}, grupo("Accesos", falta.filter(t => esAcceso(t.id)), lleno ? `Ya hay ${TOPE_ACCESOS}, los que caben. Quita uno o cámbialo por otro.` : ""), grupo("Adornos", falta.filter(t => t.adorno), falta.some(t => t.adorno) ? "Solo decoran: las flechas no se detienen en ellos." : ""), grupo("Widgets", falta.filter(t => !esAcceso(t.id) && !t.adorno), falta.some(t => !esAcceso(t.id) && !t.adorno) ? "Pon los que quepan. Para hacer lugar, quita accesos o junta lo que hay." : "Ya están todos puestos."))];
 }

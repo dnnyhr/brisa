@@ -21,7 +21,7 @@ export class Pantalla {
   cargar(armado, memoria, seccion, {fondo, efecto = null, sistema = null, perfil = null, escritorio = false} = {}) { this.guardarNota(); Object.assign(this, {armado, fondo, efecto, memoria, perfil, sistema: {...DE_FABRICA, ...sistema}}); this.encender(escritorio ? [] : seccion === "general" ? null : CAMINO[seccion] ?? []); }
   encender(camino) {
     const {paginas, prog, inicio, ram, recuerdo, guardado: [, n]} = this.armado, c = this.calc = new Calc({...paginas}, prog, () => local(Date.now() + this.desfase));
-    c.ponFoto(this.fondo, 0x20); if (this.efecto) c.ponFoto(this.efecto, 0x2E); if (this.perfil) { c.ponVariable(PERFIL, this.perfil.datos); c.archiva(PERFIL); }
+    c.ponFoto(this.fondo, 0x20); if (this.efecto) c.ponFoto(this.efecto, 0x3A); if (this.perfil) { c.ponVariable(PERFIL, this.perfil.datos); c.archiva(PERFIL); }
     c.ponVariable(SISTEMA, empacarSistema(camino ? {...this.sistema, cursor: false, inicio: false} : this.sistema));
     c.pc = inicio; if (this.memoria?.length === n) c.ponVariable(recuerdo, this.memoria);
     this.puestas = new Map(); this.avisos.notas().slice(0, CASILLAS.length).forEach(({nota, texto}, i) => { const n = NOTA_ENVIADA + CASILLAS[i]; c.ponVariable(n, empacarNota(texto, this.arte)); c.archiva(n); this.puestas.set(CASILLAS[i], {nota, texto, donde: c.variables[n]}); });

@@ -132,6 +132,13 @@ hayDatos:
         jr nz,in2
         xor a
 in2:    ld (son),a
+        or a                    ; al volver de un juego el efecto ya esta: no crece otra vez
+        ld a,1
+        jr z,in3
+        xor a
+in3:    ld (efya),a
+        ld a,2
+        ld (efest),a
         ld a,(hayf)
         or a
         jp z,sinFondo
@@ -206,8 +213,35 @@ sF1:    push hl
 escritorio:
         call usaTema
         call completo
+        ld hl,efya              ; la primera vez, el fondo sale sin el efecto, y de ahi crece. Despues ya es parte del fondo
+        ld a,(hl)
+        ld (hl),1
+        or a
+        jr nz,esc1
+        ld a,(anim)
+        or a
+        jr z,esc1
+        ld a,(efnum)
+        or a
+        jr z,esc1
+        xor a
+        ld (efest),a
+        ld (efpas),a
+        ld (efcon),a
+        ld (efesp),a
+        ld (efhay),a
+        ld (efacu),a
+        call efTro              ; donde dice que puntos tapa
+        ld de,3*PASOSF
+        add hl,de
+        call efCru
+        ld (efpt),hl
+        ld hl,^aparece
+        call llama3
+        jr esc2
+esc1:    call efFin
         call fondo
-        call marcar
+esc2:    call marcar
         call barra
 listo:  call widgets
         call marcaW
@@ -408,7 +442,7 @@ ent6:   cp 13
         ld (hl),a
         ld a,12
         call rectA
-        call fondoQ
+        call fondo
         call wLun
         call marcar
         jp bucle
@@ -433,13 +467,7 @@ anillo: ld b,a                  ; van en la pagina de los pasos, despues de los 
         add a,PANILLO-12
         add a,a
         add a,a
-        ld hl,(efsuc)           ; debajo del marco no crece nada
-        push hl
-        call animb
-        pop hl
-        ld a,l
-        ld (efsuc),a
-        ret
+        jp animb
 
 ; ---------------------------------------------------------------- Menu
 menu:   ld a,(LTAPA)
@@ -546,14 +574,8 @@ desmarca:
         cp 6
         ld a,1
         jp nc,anillo
-desma:  call rectSel            ; quita el marco: repone ese trozo del fondo, y luego lo que crece ahi
-        call fondoQ
-        ld a,(sel)              ; lo que crece ahi hay que volver a pintarlo
-efBit:  call unBit
-        ld hl,efsuc
-        or (hl)
-        ld (hl),a
-        ret
+desma:  call rectSel            ; quita el marco: repone ese trozo del fondo
+        jp fondo
 quita:  ld a,PANILLO*4-4        ; y el que lo cierra
         call animb
         ld a,(LTAPA)
@@ -751,7 +773,45 @@ ps1:    dec de
         jr nz,ps1
         ret
 
-abrir:  ld a,S_ABRE
+; Ya crecio, o se tapo antes de terminar: desde aqui es el fondo
+efFin:  ld a,(efest)
+        or a
+        ret nz
+        ld (efcon),a
+        ld (efesp),a
+        ld (efhay),a
+        ld h,a
+        ld l,a
+        ld (efdes),hl
+        call esSig
+        ld a,1
+        jr nc,efF2
+        inc a
+efF2:   ld (efest),a
+        ld a,PASOSF+EFCOLA      ; el primer destello, despues de un descanso
+        ld (efcon),a
+        ret
+orilla: ld (rx),hl
+        ld hl,2
+        ld (rw),hl
+        xor a
+        ld (ry),a
+        ld a,206
+        ld (rh),a
+        jp fondo
+esSig:  ld a,(efnum)            ; sin acarreo si es sigilo
+        cp EFSIG
+        ret
+abrir:  ld a,(efest)            ; si el efecto seguia creciendo, al cerrar ya estara completo: la ventana tapa todo menos las dos orillas
+        or a
+        jr nz,abr1
+        call efFin
+        ld hl,0
+        call orilla
+        ld hl,318
+        call orilla
+abr1:   call completo
+        ld a,S_ABRE
         ld (son),a
         xor a
         ld (viva),a
@@ -3489,13 +3549,12 @@ liA:    push af
         pop af
         push af
         call rectA
-        call fondoQ
+        call fondo
 liB:    pop af
         inc a
         cp NLUGAR
         jr nz,liA
-        ld a,6                  ; el del reloj es el unico con algo que crece detras
-        jp efBit
+        ret
 tocaW:  ld c,a                  ; z: no hay que pintar el lugar A: no esta, o cambio el minuto y a el no le importa
         call hayL
         ret z
@@ -3521,7 +3580,7 @@ limC:   ld a,7
         ret z
         ld a,7
         call rectA
-        jp fondoQ
+        jp fondo
 
         seccion comun
 barra:                          ; hora y fecha de la barra
@@ -3533,7 +3592,7 @@ barra:                          ; hora y fecha de la barra
         ld (rw),hl
         ld a,30
         ld (rh),a
-        call fondoQ
+        call fondo
         call pila
         call fecha
         ld hl,E_WID
@@ -3890,7 +3949,7 @@ wt1:    ld a,9
         call tapaW
         ld a,9
         call rectA
-        call fondoQ
+        call fondo
         call wPom
         ld a,(sel)
         cp 9
@@ -4080,7 +4139,7 @@ ws5:    sub b                   ; de -b a b
         ld a,1
         ld (rh),a
         ld de,C_NOCHE
-        call caja
+        call cajaN              ; el cielo de la luna se queda de noche
         pop bc
         ld a,(rw)               ; y un punto a medias entre la luz y la sombra
         ld e,a
@@ -4102,7 +4161,7 @@ ws7:    add hl,de
         ld hl,1
         ld (rw),hl
         ld de,C_PENUM
-        call caja
+        call cajaN
         pop bc
 ws6:    ld hl,cn
         inc (hl)
@@ -4446,6 +4505,87 @@ pz7:    ld hl,cy
         dec (hl)
         jr nz,wpz1_
         ret
+; Los adornos que se mueven (la lampara, el CD y el vinil). Cada cuadro ya trae su pedazo de fondo: solo se copia. LADO tiene tres fichas de 11:
+; x (2), y, ancho, alto, cuantos cuadros (0: no hay), cada cuantas vueltas, pagina, donde empieza (/256), y lo de aqui: lo que falta y el cuadro que va
+adorna: ld hl,LADO
+        call ador1
+        ld hl,LADO+11
+        call ador1
+        ld hl,LADO+22
+ador1:  push hl
+        ld de,5
+        add hl,de
+        ld a,(hl)
+        or a
+        jr z,adF
+        ld b,a
+        inc hl
+        ld c,(hl)
+        inc hl
+        inc hl
+        inc hl
+        ld a,(hl)
+        or a
+        jr z,ad1
+        dec (hl)
+adF:    pop hl
+        ret
+ad1:    ld (hl),c
+        inc hl
+        ld a,(hl)
+        inc a
+        cp b
+        jr c,ad2
+        xor a
+ad2:    ld (hl),a
+        ld c,a
+        pop hl
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
+        inc hl
+        ld (rx),de
+        ld a,(hl)
+        inc hl
+        ld (ry),a
+        ld e,(hl)
+        inc hl
+        ld d,0
+        ld (rw),de
+        ld a,(hl)
+        ld (rh),a
+        inc hl
+        inc hl
+        inc hl
+        ld b,(hl)               ; su pagina
+        inc hl
+        ld h,(hl)
+        ld l,0
+        push bc
+        ld b,a
+        ld a,c                  ; de = ancho por alto; el cuadro c empieza c veces mas adelante
+        push hl
+        ld hl,0
+ad3:    add hl,de
+        djnz ad3
+        ex de,hl
+        pop hl
+        or a
+        jr z,ad5
+ad4:    add hl,de
+        dec a
+        jr nz,ad4
+ad5:    pop bc
+        ld a,b
+        ld (tpag),a
+        push hl
+        ld hl,(rx)              ; el cursor se quita solo si pasa por ahi
+        ld a,(ry)
+        ld b,a
+        ld a,(rh)
+        call tapa
+        pop de
+        jp pega
 pzP:    ld a,(de)               ; b puntos de agua
         inc de
         ld l,a
@@ -4901,6 +5041,96 @@ car:    ld hl,(bp)
 estilo: ld de,est
         ld bc,8
         ldir
+        push af
+        ld a,(tinon)
+        or a
+        jr nz,eti1
+        pop af
+        ret
+eti1:    push hl                 ; con otros colores: la letra, y el fondo liso o la franja entera
+        ld hl,est+6
+        call tinteM
+        ld a,(est+1)
+        or a
+        jr nz,eti2
+        ld hl,est+2
+        call tinteM
+        call tinteM
+        jr eti4
+eti2:    dec a
+        jr z,eti4                ; sobre la foto
+        ld hl,(tinq)            ; si es la misma franja de antes, ya esta
+        ld de,(est+2)
+        or a
+        sbc hl,de
+        jr z,eti3
+        ld (tinq),de
+        ex de,hl
+        ld de,TINFR
+        ld bc,64
+        ldir
+        ld hl,TINFR
+        ld b,32
+eti5:    call tinteM
+        djnz eti5
+eti3:    ld hl,TINFR
+        ld (est+2),hl
+eti4:    pop hl
+        pop af
+        ret
+; El color de hl, tenido. hl queda en el que sigue. No toca bc
+tinteM: ld e,(hl)
+        inc hl
+        ld d,(hl)
+        call tinte
+        ld (hl),d
+        dec hl
+        ld (hl),e
+        inc hl
+        inc hl
+        ret
+; de = el color que va en lugar de de. Solo cambian los azules: los que tienen mas azul que rojo. TINTA viene con el fondo (tonos.js):
+; para cada nivel de verde, el color de los azules vivos y, 128 mas adelante, el de los grises azulados
+tinte:  ld a,(tinon)
+        or a
+        ret z
+tintS:  push hl
+        ld a,d
+        rrca
+        rrca
+        rrca
+        and 31
+        ld h,a
+        ld a,e
+        and 31
+        sub h
+        jr c,tnt2
+        cp 2
+        jr c,tnt2
+        cp 6
+        ld h,TINTA/256
+        ld a,0
+        jr nc,tnt1
+        ld a,128
+tnt1:    ld l,a
+        ld a,d                  ; el verde, de 0 a 63
+        and 7
+        add a,a
+        add a,a
+        add a,a
+        or l
+        ld l,a
+        ld a,e
+        rlca
+        rlca
+        rlca
+        and 7
+        or l
+        ld l,a
+        ld d,(hl)
+        set 6,l
+        ld e,(hl)
+tnt2:    pop hl
         ret
 en:     ld (tx),de
         ld (ty),a
@@ -5341,16 +5571,6 @@ ce2:    call deF
 ce1:    ld a,(anim)
         or a
         jp z,escritorio
-        ld a,(burb)             ; se apago el efecto: lo que ya habia crecido fuera de la ventana tambien se va
-        or a
-        jr nz,ce4
-        ld a,(efcual)
-        or a
-        jr z,ce4
-        xor a
-        ld (efcual),a
-        ld (efpas),a
-        jp escritorio
 ce4:    ld b,1
         call anima
         call deApp              ; se abrio sin seleccionar su acceso: hay que reponerlo
@@ -5497,6 +5717,7 @@ gd1:    ld e,(hl)
         inc hl
         ld d,(hl)
         inc hl
+        call tinte
         ld a,(rw+1)
         or a
         jr z,gd3
@@ -5617,7 +5838,8 @@ ca1:    push bc
         djnz ca1
         ret
 ; Rectangulo rx, ry, rw, rh de color DE. Los puntos van seguidos, de 16 en 16. DE queda igual
-caja:   push de
+caja:   call tinte
+cajaN:  push de
         call ventana
         pop de
         ld bc,(rw)
@@ -5848,61 +6070,43 @@ pa3:    ld a,(viva)             ; con el menu abierto, lo que crece espera
         dec a
         ret nz
         call peces
-        ld a,(burb)
+        call adorna
+        ld a,(anim)
         or a
         ret z
         ld a,(efnum)
         or a
         ret z
-; ---------- Lo que crece. Solo esta el efecto que envio la app (efnum), en sus propias AppVars; burb dice si se usa. El formato, en escritorio.js
-; En cada vuelta se dibujan solo unos pocos tramos y se vuelve a mirar el teclado: nunca hay que esperar a que termine un paso.
-; Mientras hay una tecla apretada, o el cursor se mueve, no crece. Nunca pasa por el icono elegido ni por lo escrito
-; efest: 0 crece, 1 vivo, 2 se recoge. efpas = pasos a la vista; efcon = por donde va el brillo; efesp = si toca enfriar; efvue = vueltas
-; efsuc = los sitios donde se borro, un bit por sitio; efrep = los que se estan reponiendo, y efstp por que paso va. Reponer va primero:
-; lo que se dibujaba (de efhay a efvel) espera en efotr. efmod: 0 pinta, 1 borra, 2 pinta con brillo
-efecto: ld e,a                  ; si cambio, empieza de cero
-        ld a,(curs)
+; ---------- El efecto. Ya terminado, es parte del fondo: lo dibuja la app. Solo crece la primera vez, al abrir Brisa: aparece pinta el fondo sin el, y
+; aqui se va descubriendo por pasos. Los sigilo, ademas, tienen un destello que pasa de vez en cuando, y espera mientras se usa la calculadora.
+; El formato, en escritorio.js. En cada vuelta se dibujan solo unos pocos tramos y se vuelve a mirar el teclado. Nunca pasa por el icono elegido ni por lo escrito
+; efya: 1 si ya salio. efest: 0 crece, 1 con destellos, 2 quieto. efpas = pasos a la vista; efcon = por donde va el destello; efesp = si toca apagarlo;
+; efqui = cuanto falta para seguir. efmod: 0 lo descubre, 2 lo pinta con destello
+EFPAUSA equ 1500
+efecto: ld a,(curs)
         or a
         jr z,ef4
         ld a,(pace)             ; el cursor va primero
         or a
-        ret nz
-ef4:    ld a,(efcual)
-        cp e
-        jr z,ef0
-        ld a,e
-        ld (efcual),a
-        xor a
-        ld (efpas),a
-        ld (efest),a
-        ld (efcon),a
-        ld (efesp),a
-        ld (efvue),a
-        ld (efsuc),a
-        ld (efrep),a
-        ld (efhay),a
-        ld (efacu),a
-ef0:    ld a,(efsuc)            ; se borro algo: hay que reponer lo que ya crecio ahi
+        jr nz,ef3
+ef4:    ld a,(tec)
+        or a
+        jr z,ef5
+ef3:    ld hl,EFPAUSA
+        ld (efqui),hl
+        ret
+ef5:    ld a,(efest)
         or a
         jr z,ef1
-        ld b,a
-        xor a
-        ld (efsuc),a
-        ld a,(efrep)
-        or a
-        jr nz,ef3
-        push bc
-        ld hl,efhay
-        ld de,efotr
-        ld bc,18
-        ldir
-        pop bc
-        xor a
-ef3:    or b
-        ld (efrep),a
-        xor a
-        ld (efhay),a
-        ld (efstp),a
+        dec a
+        ret nz
+        ld hl,(efqui)
+        ld a,h
+        or l
+        jr z,ef1
+        dec hl
+        ld (efqui),hl
+        ret
 ef1:    ld a,(sel)              ; el icono elegido no se toca
         cp 6
         ld c,0
@@ -5911,47 +6115,7 @@ ef1:    ld a,(sel)              ; el icono elegido no se toca
         ld c,a
 ef2:    ld a,c
         xor 255
-        ld c,a
-        ld a,(efrep)
-        or a
-        jr z,efM
-        and c
         ld (efsit),a
-        call efPan
-        ld b,14                 ; cuantos tramos por vuelta
-er1:    ld a,(efhay)
-        or a
-        jr nz,er2
-        ld a,(efstp)
-        ld hl,efpas
-        cp (hl)
-        jr nc,erF
-        inc a
-        ld (efstp),a
-        dec a
-        push bc
-        ld c,0
-        call efAbre
-        pop bc
-        dec b
-        ret z
-er2:    call efDib
-        ld a,b
-        or a
-        ret z
-        jr er1
-erF:    xor a                   ; repuesto: sigue con lo que estaba
-        ld (efrep),a
-        ld hl,efotr
-        ld de,efhay
-        ld bc,18
-        ldir
-        ret
-efM:    ld a,c
-        ld (efsit),a
-        ld a,(tec)
-        or a
-        ret nz
         ld a,(efhay)
         or a
         jr z,efE
@@ -5973,55 +6137,24 @@ efM:    ld a,c
 ; Que toca ahora
 efE:    ld a,(efest)
         or a
-        jr z,efC
-        dec a
-        jr z,efV
-        ld hl,efpas             ; se recoge, del ultimo al primero
-        ld a,(hl)
-        or a
-        jr z,efZ
-        dec (hl)
-        ld a,(hl)
-        ld c,1
-        jp efRap
-efZ:    ld (efest),a
-        ret
-esSig:  ld a,(efcual)           ; sin acarreo si es sigilo
-        cp EFSIG
-        ret
-efC:    call esSig
+        jr nz,efV
+        call esSig
         jr nc,efC2
         ld hl,efpas             ; crece un paso
         ld a,(hl)
         cp PASOSF
-        jr nc,efC3
+        jp nc,efFin
         inc (hl)
         ld c,0
         jp efAbre
 efC2:   ld a,(efcon)            ; el metal nace encendido y se enfria unos pasos despues
         cp PASOSF+EFCOLA
-        jr nc,efC3
-        ld b,a
-        ld a,(efesp)
-        or a
-        jr nz,efS2
-        ld a,b
-        cp PASOSF
-        jr nc,efS2
-        inc a
-        ld (efpas),a
-        jr efS2
-efC3:   ld hl,efest
-        ld (hl),1
-        xor a
-        ld (efcon),a
-        ld (efesp),a
-        ld (efvue),a
-        ret
-efV:    ld a,(efcon)            ; vive: pasa un brillo, y descansa
+        jr c,efS2
+        jp efFin
+efV:    ld a,(efcon)            ; pasa un destello, y descansa
         cp PASOSF+EFCOLA
         jr nc,efR
-efS2:   ld a,(efesp)            ; el brillo de un paso, y luego se enfria el de unos antes
+efS2:   ld a,(efesp)            ; el destello de un paso, y luego se apaga el de unos antes
         xor 1
         ld (efesp),a
         ld hl,efcon
@@ -6033,8 +6166,6 @@ efS2:   ld a,(efesp)            ; el brillo de un paso, y luego se enfria el de 
         jp efRap
 efS3:   ld a,(hl)
         inc (hl)
-        ld hl,0
-        ld (efdes),hl
         sub EFCOLA
         ret c
         ld c,0
@@ -6045,19 +6176,11 @@ efR:    ld hl,(efdes)
         ld a,h
         cp 24                   ; unas 6000 vueltas
         ret c
+        ld hl,0
+        ld (efdes),hl
         xor a
         ld (efcon),a
         ld (efesp),a
-        ld hl,efvue
-        inc (hl)
-        ld a,(hl)
-        cp 4
-        ret c
-        ld (hl),0
-        call esSig              ; el sigilo ya no se va
-        ret nc
-        ld a,2
-        ld (efest),a
         ret
 ; Prepara el paso A en el modo C; efRap, al doble de prisa
 efRap:  call efAbre
@@ -6072,12 +6195,6 @@ efR3:   ld (efvel),a
 efAbre: ld (efnp),a
         ld a,c
         ld (efmod),a
-        and 2                   ; las mezclas con brillo van 64 mas adelante
-        rrca
-        rrca
-        rrca
-        add a,EFCOLL
-        ld (efq),a
         ld bc,PASOSF*2          ; cuantos tramos por vuelta
         call efTab
         call lee
@@ -6272,101 +6389,28 @@ gd4z:    call efVue
         jr gd1z
 gd5z:    ld (efhay),a
         ret
-; Un tramo: A = su primer byte, hl = lo que sigue
+; Un tramo: A = cuanto baja * 64 + cuantos puntos, hl = lo que sigue
 efTra:  push bc
         ld c,a
-        and 15
+        and 63
         ld (rw),a
-        ld b,a
         ld a,c
-        rrca
-        rrca
-        rrca
-        rrca
+        rlca
+        rlca
         and 3
         cp 3
         jr nz,et1z
         ld a,(hl)
         inc hl
-        jr et2
-et1z:    ld e,a
+        jr et2z
+et1z:   ld e,a
         ld a,(efy)
         add a,e
-et2:    ld (efy),a
+et2z:   ld (efy),a
         ld a,(hl)
         inc hl
         ld (rx),a
-        ld de,lbuf
-        exx
-        ld hl,EFNIB
-        ld a,(efq)
-        ld e,a                  ; e' = donde empiezan las mezclas, d' = los mas usados
-        ld d,l
-        exx
-        bit 7,c
-        jr nz,et8
-        bit 6,c
-        jr nz,et6
-et3:    ld a,(hl)               ; repetidos
-        rlca
-        rlca
-        rlca
-        and 7
-        inc a
-        ld c,a
-        ld a,(hl)
-        inc hl
-        and 31
-        exx
-        add a,e
-        exx
-et4:    ld (de),a
-        inc de
-        dec b
-        jr z,et9
-        dec c
-        jr nz,et4
-        jr et3
-et6:    ld a,(hl)               ; de a dos
-        rrca
-        rrca
-        rrca
-        rrca
-        and 15
-        exx
-        add a,d
-        ld l,a
-        ld a,(hl)
-        add a,e
-        exx
-        ld (de),a
-        inc de
-        dec b
-        jr z,et7
-        ld a,(hl)
-        and 15
-        exx
-        add a,d
-        ld l,a
-        ld a,(hl)
-        add a,e
-        exx
-        ld (de),a
-        inc de
-        inc hl
-        djnz et6
-        jr et9
-et7:    inc hl
-        jr et9
-et8:    ld a,(hl)               ; todos iguales
-        inc hl
-        exx
-        add a,e
-        exx
-et5:    ld (de),a
-        inc de
-        djnz et5
-et9:    push hl                 ; donde sigue el otro
+        push hl                 ; donde sigue el otro
         ld a,(pvis)
         or a
         call nz,efCur
@@ -6385,102 +6429,41 @@ et9:    push hl                 ; donde sigue el otro
         ld a,(efy)
         call dirfila
         ld a,(efmod)
-        dec a
+        or a
         jr nz,et10
-        call linea              ; borrar es poner el fondo
-        jp etF
-et10:   ld hl,lbuf
-        ld a,(rw)
+        call linea
+        jr etF
+et10:   ld a,(rw)               ; la mitad del fondo mas la mitad del color del destello
         ld b,a
         exx
-        ld hl,EFCOL
+        ld de,(cdes)
+        exx
         ld a,(pal)
-        ld d,a
-        exx
-et11:   ld a,(hl)
-        inc hl
-        exx
-        ld l,a
-        and 3
-        jr z,et15
-        ld b,a                  ; cuanto cubre: 1, 2 o 3 cuartos
-        exx
-        ld a,(de)
-        exx
-        ld e,a
-        ld a,(de)
-        ld c,a
-        inc d
-        ld a,(de)
-        dec d
-        ld e,a                  ; c, e = el fondo
-        srl c                   ; c, e = la mitad
-        rr e
-        dec b
-        jr z,et12
-        dec b
-        jr z,et13
-        ld a,c                  ; la cuarta parte
-        and 7Bh
-        srl a
-        ld c,a
-        ld a,e
-        rra
-        and 0E7h
-        ld e,a
-        ld a,c
-        and 39h
-        ld c,a
-        jr et14
-et12:   ld a,c                  ; tres cuartos: el fondo menos su cuarta parte
-        and 7Bh
-        srl a
-        ld b,a
-        ld a,e
-        rra
-        and 0E7h
-        ld c,a
-        ld a,b
-        and 39h
-        ld b,a                  ; b, c = la cuarta parte
-        exx
-        ld a,(de)
-        exx
-        ld e,a
-        inc d
-        ld a,(de)
-        sub c
-        ld c,a
-        dec d                   ; el acarreo se conserva
-        ld a,(de)
-        sbc a,b
-        ld e,c
-        ld c,a
-        jr et14
-et13:   ld a,c
-        and 7Bh
-        ld c,a
-        ld a,e
-        and 0EFh
-        ld e,a
-et14:   set 5,l                 ; mas su color, ya multiplicado
-        ld a,(hl)
-        add a,e
-        ld e,a
-        res 5,l
-        ld a,(hl)
-        adc a,c
-        out (lcdDat),a
-        ld a,e
-        out (lcdDat),a
-        jr et17
-et15:   ld a,(hl)               ; lo cubre todo
-        out (lcdDat),a
-        set 5,l
-        ld a,(hl)
-        out (lcdDat),a
-et17:   exx
+        ld h,a
+et11:   ld a,(de)
         inc de
+        ld l,a
+        ld a,(hl)
+        srl a
+        ld c,a
+        inc h
+        ld a,(hl)
+        dec h
+        rra
+        and 0EFh
+        exx
+        add a,e
+        ld l,a
+        exx
+        ld a,c
+        res 7,a
+        res 2,a
+        exx
+        adc a,d
+        out (lcdDat),a
+        ld a,l
+        out (lcdDat),a
+        exx
         djnz et11
 etF:    ld a,(efpag)
         call fisica
@@ -6720,15 +6703,7 @@ completo:
         ld a,240
         ld (rh),a
         ret
-fondoQ: ld a,(efsuc)            ; lo mismo, pero sin que haya que pintar otra vez lo que crece en el escritorio
-        push af
-        call fondo
-        pop af
-        ld (efsuc),a
-        ret
 fondo:  call ventana            ; copia el rectangulo desde la imagen de fondo
-        ld a,0FFh               ; lo que crece en el escritorio hay que volver a pintarlo
-        ld (efsuc),a
         ld a,(ry)
         ld (cy),a
         ld a,(rh)
@@ -7647,7 +7622,7 @@ ma6:    ld c,e
         djnz ma5
         or 1
         ret
-; El fondo son 24 AppVars archivadas, de BrisaFA a BrisaFX; el efecto, de una a cuatro, de BrisaEA a BrisaED. Aqui solo se anota donde estan
+; El fondo son 26 AppVars archivadas, de BrisaFA a BrisaFZ; el efecto, de una a cuatro, de BrisaEA a BrisaED. Aqui solo se anota donde estan
 buscaFoto:
         ld a,70
         ld de,FTAB
@@ -7751,7 +7726,11 @@ apuntaV: ld a,(dpag)             ; donde empiezan sus puntos
         xor a
         ret
 ; Revisa que todas sean del mismo fondo, y trae sus colores, sus lugares y su nombre
-foto:   ld a,(hayf)
+foto:   xor a
+        ld (tinon),a
+        ld hl,C_FRANJA
+        ld (cfra),hl
+        ld a,(hayf)
         or a
         ret z
         xor a
@@ -7762,7 +7741,7 @@ foto:   ld a,(hayf)
         ld (bvt),hl
         xor a
 ff1:    ld (fch),a
-        ld a,4Ah
+        ld a,4Bh
         call revisa
         ret nz
         ld a,(fch)
@@ -7780,6 +7759,21 @@ ff1:    ld (fch),a
         call leeN
         ld a,1
         ld (hayf),a
+        ld hl,TINTA9            ; los colores de las ventanas, si no son los de siempre
+        ld de,TINTA
+        ld bc,256
+        ld a,ANIMP-FOTO
+        call traeF
+        ld hl,TINTA9+256
+        ld de,tinon
+        ld bc,1
+        ld a,ANIMP-FOTO
+        call traeF
+        ld hl,0
+        ld (tinq),hl
+        ld de,C_FRANJA
+        call tinte
+        ld (cfra),de
         ret
 leeN:   call lee                ; bc bytes de la Flash, desde hl, a de
         ld (de),a
@@ -7792,7 +7786,7 @@ leeN:   call lee                ; bc bytes de la Flash, desde hl, a de
 ; Lo mismo con el efecto: solo sirve si se hizo para este escritorio, porque crece entre sus iconos. efnum = cual es, o 0
 efec:   xor a
         ld (efnum),a
-        ld (efcual),a
+        ld (efhay),a
         ld a,(hayf)
         or a
         ret z
@@ -7803,7 +7797,7 @@ efec:   xor a
         ret z
         xor a
         ld (fch),a
-        ld a,45h
+        ld a,46h
         call revisa
         ret nz
         call lee
@@ -7821,12 +7815,8 @@ efec:   xor a
         sbc hl,de
         pop hl
         ret nz
-        ld de,EFCOL
-        ld bc,128
-        call leeN
-        ld de,EFNIB
-        ld bc,16
-        call leeN
+        call lee2
+        ld (cdes),de
         ld bc,EFTAB
         call apuntaV
         ld a,1
@@ -7834,7 +7824,7 @@ eb3:    ld hl,ebc
         cp (hl)
         jr nc,eb4
         ld (fch),a
-        ld a,45h
+        ld a,46h
         call revisa
         ret nz
         ld a,(fch)
@@ -9747,7 +9737,28 @@ mu6:    out (c),d
         out (c),e
         djnz mu5
         jr mu4
-oculta: xor a
+; Puede tocar quitarla a medio dibujo (tapa): el cuadro que se estaba dibujando queda como estaba
+oculta: ld hl,(rx)
+        push hl
+        ld hl,(rw)
+        push hl
+        ld a,(ry)
+        ld h,a
+        ld a,(rh)
+        ld l,a
+        push hl
+        call ocQ
+        pop hl
+        ld a,l
+        ld (rh),a
+        ld a,h
+        ld (ry),a
+        pop hl
+        ld (rw),hl
+        pop hl
+        ld (rx),hl
+        ret
+ocQ:    xor a
         ld (pvis),a
         call toda
         ld hl,FLECHA
@@ -10395,7 +10406,7 @@ pantP:  xor a
         ld (alca),hl
         inc a
         ld (unclic),a
-        ld a,2
+        ld a,1
         ld (ln),a
         ld hl,CUERPOM
         call cajas
@@ -10425,39 +10436,14 @@ pn3:    call listaQ
         jp z,pcV
         cp 6
         jr nz,pn3
-        ld a,(hd)
-        or a
-        jr nz,pn5
-        ld hl,burb              ; el efecto
-        ld a,(hl)
-        or a
-        ld a,0
-        jr nz,pn4
-        ld a,(efnum)
-        or a
-        jr z,pn3                ; no hay ninguno que encender
-        ld a,1                  ; necesita las animaciones
-        ld (anim),a
-        ld a,(efnum)
-pn4:    ld (hl),a
-        jr pn3
-pn5:    ld hl,anim
+        ld hl,anim
         ld a,(hl)
         xor 1
         ld (hl),a
         jr pn3
 filaE:  ld de,164
         ld (lim),de
-        ld a,(it)
-        or a
-        jr nz,fE1
-        ld a,(efnum)
-        or a
-        jr z,fE2
-        ld a,(burb)
-fE2:    @s "Efecto"
-        jp casilla
-fE1:    ld a,(anim)
+        ld a,(anim)
         @s "Animaciones"
         jp casilla
 CUERPOM: db 4                   ; monitor: pie, cuello, marco y orilla
@@ -11084,7 +11070,7 @@ fl4:    ld a,(hl)
         ld d,a
         rr e
         push hl
-        ld hl,C_FRANJA
+        ld hl,(cfra)
         add hl,de
         ex de,hl
         pop hl
@@ -12039,6 +12025,87 @@ cfH:    ld hl,fyr
         ld hl,fnr
         dec (hl)
         jp nz,cfL
+        ret
+; La primera vez: el fondo entero, con el fondo limpio donde va el efecto. La app dice donde, fila por fila: cuantos tramos, y de cada uno cuantos puntos salta y cuantos tapa
+aparece:
+        call completo
+        call ventana
+        xor a
+        ld (fyr),a
+        ld h,a
+        ld l,a
+        ld (lxo),hl
+        ld hl,160
+        ld (lxn),hl
+        ld a,255
+        ld (byv),a
+apN:    ld a,(fyr)
+        call dirfila
+        ex de,hl
+        ld de,BUFB
+        ld bc,320
+        ldir
+        ld a,(fyr)
+        cp 206
+        jr nc,apS
+        srl a
+        ld hl,byv
+        cp (hl)
+        jr z,apM
+        ld (hl),a
+        call traeL
+        ex de,hl
+        ld de,TMPB
+        ld bc,160
+        ldir
+apM:    ld a,(efpag)
+        call fisica
+        ld hl,(efpt)
+        call lee
+        ld b,a
+        ld de,0
+        or a
+        jr z,apF
+apT:    push bc
+        call lee
+        add a,e
+        ld e,a
+        jr nc,apU
+        inc d
+apU:    call lee
+        or a
+        jr z,apW
+        ld b,a
+        push hl
+apV:    ld h,d                  ; un punto: el de la mitad de chico
+        ld l,e
+        srl h
+        rr l
+        ld a,l
+        add a,TMPB&255
+        ld l,a
+        ld a,h
+        adc a,TMPB/256
+        ld h,a
+        ld c,(hl)
+        ld hl,BUFB
+        add hl,de
+        ld (hl),c
+        inc de
+        djnz apV
+        pop hl
+apW:    pop bc
+        djnz apT
+apF:    ld (efpt),hl
+        ld a,(dpag)
+        ld (efpag),a
+apS:    ld de,BUFB
+        call linea
+        ld hl,fyr
+        inc (hl)
+        ld a,(hl)
+        cp 240
+        jp nz,apN
         ret
 RAYAF:  db 2
         dw 0

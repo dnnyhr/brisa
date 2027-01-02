@@ -54,9 +54,9 @@ const fondoDe = nombre => { const f = arte.fondos.find(f => f.nombre === nombre)
   });
   test("unos datos dañados no se usan y no rompen nada", () => { const nada = pasea(V); for (const [n, d] of Object.entries(danos)) assert.ok(iguales(pasea(V, c => c.ponVariable("BrisaDat", d)), nada), n); });
   test("si los datos no caben en la RAM, avisa y deja todo como estaba", () => {
-    const c = abre(V, c => { c.ponVariable("BrisaDat", bloque); const f = V.ram.EFCOL - bloque.length + 1; c.ram[1][0x1E05] = f & 255; c.ram[1][0x1E06] = f >> 8; });
+    const c = abre(V, c => { c.ponVariable("BrisaDat", bloque); const f = V.ram.FTAB - bloque.length + 1; c.ram[1][0x1E05] = f & 255; c.ram[1][0x1E06] = f >> 8; });
     assert.equal(c.done, 0x44B0); assert.deepEqual([c.p7, c.pf, c.p20, c.sp], [0x81, 0, 0, 0xFFF0]);
-    const justo = abre(V, c => { c.ponVariable("BrisaDat", bloque); const f = V.ram.EFCOL - bloque.length - 1; c.ram[1][0x1E05] = f & 255; c.ram[1][0x1E06] = f >> 8; }); assert.equal(justo.done, null);
+    const justo = abre(V, c => { c.ponVariable("BrisaDat", bloque); const f = V.ram.FTAB - bloque.length - 1; c.ram[1][0x1E05] = f & 255; c.ram[1][0x1E06] = f >> 8; }); assert.equal(justo.done, null);
   });
   test("al llegar datos nuevos usa sus marcas; si no cambian, respeta las de la calculadora", () => {
     const sal = c => { porMenu(c); return c.variable("BrisaAju"); }, v = (c, n) => c.ram[0][A.ram[n] - 0xC000], pon = b => c => c.ponVariable("BrisaDat", b);
@@ -96,7 +96,7 @@ test("los respaldos: formato anterior, basura y datos raros", () => {
 test("una foto se vuelve un fondo que Brisa puede usar", () => {
   const rgb = new Uint8Array(230400).map((_, i) => (i * 7 + (i >> 9)) & 255), t = {nombre: "Foto", ...fondoDeFoto(rgb, arte)};
   assert.equal(t.paleta.length, 256); assert.deepEqual(t.paginas.map(p => p.length), arte.fondos.map(f => fondoDeFoto(f.rgb, arte).paginas.map(p => p.length))[0]); assert.throws(() => fondoDeFoto(new Uint8Array(3), arte));
-  const {trozos} = empacarFondo(t, arte); assert.equal(trozos.length, 24); assert.deepEqual(trozos.map(x => x.nombre).sort(), trozos.map(x => x.nombre)); assert.ok(trozos.every(x => x.nombre.length <= 8 && x.datos.length <= 8197 && x.datos[0] === 0x42 && x.datos[1] === 0x4A));
+  const {trozos} = empacarFondo(t, arte); assert.equal(trozos.length, 26); assert.deepEqual(trozos.map(x => x.nombre).sort(), trozos.map(x => x.nombre)); assert.ok(trozos.every(x => x.nombre.length <= 8 && x.datos.length <= 8197 && x.datos[0] === 0x42 && x.datos[1] === 0x4B));
   assert.deepEqual(t.paginas.map((_, k) => [...trozos[2 * k].datos.slice(5), ...trozos[2 * k + 1].datos.slice(5)]), t.paginas.map(p => [...p]));
   assert.equal(t.peces.length, 6 * 32 * 18); assert.ok(!t.peces.some(v => v), "sin pecera no van peces"); const con = fondoDeFoto(rgb, arte, {accesos: [], widgets: [{id: "pecera", x: 9, y: 9}]}).peces; assert.ok(con.some(v => v) && con.some(v => !v));
 });

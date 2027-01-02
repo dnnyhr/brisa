@@ -1,7 +1,7 @@
 // El escritorio que arma cada quien en la app: lugares, widgets y módulos, y cómo llega a la calculadora.
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {ACCESOS, WIDGETS, DISENO, cabeEn, lugarLibre, ordenarDiseno} from "../web/nucleo/datos.js";
+import {ACCESOS, WIDGETS, DISENO, cabeEn, lugarLibre, ordenarDiseno, seUsan} from "../web/nucleo/datos.js";
 import {animaciones, empacarFondo, lugares, mover, TITULO_9} from "../web/nucleo/escritorio.js";
 import {armar} from "../web/nucleo/armar.js";
 import {MODULOS, escritorioVisible} from "../web/nucleo/modulos.js";
@@ -16,7 +16,7 @@ function* alAzar(cuantos) {
   for (let i = 0; i < cuantos; i++) {
     const d = {accesos: [], widgets: []}, todo = [...ACCESOS, ...WIDGETS].map(t => [az(), t]).sort((a, b) => a[0] - b[0]).slice(0, 1 + i % 17);
     for (const [, t] of todo) { const lista = t.w === 60 ? d.accesos : d.widgets; if (t.w === 60 && lista.length >= 6) continue; const p = lugarLibre({id: t.id, x: az() * 260 | 0, y: az() * 160 | 0}, [...d.accesos, ...d.widgets]); if (p) lista.push(p); }
-    yield d;
+    if (seUsan(d)) yield d;  // solo con adornos no es un escritorio
   }
 }
 
