@@ -2,7 +2,7 @@
 import {PERFIL, SISTEMA, DE_FABRICA, EFECTOS, empacarSistema, leerSistema, empacar, empacarNota, leerNota, claveDe, CASILLAS, ENVIADO, NOTA_ENVIADA, RECUERDO, MARCA_RECUERDO, LARGO_RECUERDO, PRIMERA_MARCA, ramNecesaria} from "../nucleo/armar.js";
 import {limpiarNota} from "../nucleo/datos.js";
 import {EFECTO_ENVIADO, TROZOS_EFECTO} from "../nucleo/escritorio.js";
-import {APP, APPVAR, ErrorCalculadora, P} from "./usb.js";
+import {APP, APPVAR, ErrorCalculadora, INCOMPLETA, P} from "./usb.js";
 
 // Lo que recuerda la calculadora: marca, largo y dónde empiezan las tareas marcadas. Hasta la 1.3 se llamaba BrisaCfg y no tenía el inicio automático
 export const RECUERDO_ANTERIOR = "BrisaCfg";
@@ -46,6 +46,11 @@ export function juntarAjustes(aqui, alla, base) {
 // Antes de la 1.8 los ajustes iban en lo que recuerda la calculadora
 const ajustesViejos = r => r?.length === LARGO_RECUERDO && (r[0] | r[1] << 8) === MARCA_RECUERDO ? {...DE_FABRICA, efecto: Math.min(EFECTOS.length - 1, r[7]), animaciones: !!r[8], directo: !!r[9]} : null;
 const iguales = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+// Si el encabezado de una variable archivada cae entre dos páginas de la Flash, el sistema la devuelve por USB desde otro lugar. Está bien guardada, y Brisa la lee; aquí llega sin sentido: null
+const leerArchivada = (enlace, n) => enlace.leerVariable(n).catch(e => { if (e.message !== INCOMPLETA) throw e; return null; });
+const estaIgual = async (enlace, n, datos) => { const v = await leerArchivada(enlace, n); return !!v && iguales(v, datos); };
+// Escrita otra vez, queda en otro lugar y ya se puede comprobar
+async function archivarComprobada(enlace, n, datos) { for (let vez = 0; vez < 3; vez++) { await enlace.escribirVariable(n, datos, true); if (await estaIgual(enlace, n, datos)) return true; } return false; }
 
 export const explicar = e => e.message === "tiempo" ? "La calculadora no contesta. Si tiene Brisa u otro programa abierto, sal desde su menú. Si sigue igual, apágala y enciéndela." : e.message || "No pude enviar los datos.";
 
@@ -59,7 +64,10 @@ export async function enviar(enlace, {arte, fondo, efecto, perfil, enviado, docu
   const cambios = marcasNuevas(recuerdo, antes, limpio.tareas).map(([k, hecha]) => [limpio.tareas[k].i, hecha]); if (cambios.length) { poner(cambios); limpio = revisado(); }
   let notas = {traidas: 0, quitadas: [], poner: [], borrar: [], sinLugar: 0}, falloNotas = "";
   if (!anterior) {
-    const alla = new Map(); for (const c of CASILLAS) if (hay(NOTA_ENVIADA + c)) { const t = leerNota(await enlace.leerVariable(NOTA_ENVIADA + c), arte); alla.set(c, limpiarNota(t ?? "") || null); }
+    const alla = new Map(); for (const c of CASILLAS) if (hay(NOTA_ENVIADA + c)) { 
+      const v = await leerArchivada(enlace, NOTA_ENVIADA + c), t = v && leerNota(v, arte); alla.set(c, limpiarNota(t ?? "") || null);
+      if (!v) { const n = documento().notas.find(n => n.casilla === c); if (n && limpiarNota(n.texto) === n.copia) alla.set(c, n.copia); }  // no se puede leer, pero aquí no cambió: no hay nada que llevar
+    }
     notas = igualarNotas(documento(), revisado().notas, alla, !!hay(ENVIADO) && !!enviado && identidad(recuerdo).id === enviado.id);
   }
   const {bloque, idTareas} = empacar(limpio, {arte}), viejo = hay(ENVIADO), libre = (await enlace.parametros(P.RAM))[P.RAM] + (viejo && !viejo.archivada ? viejo.bytes : 0), falta = ramNecesaria(bloque.length) - libre;
@@ -75,9 +83,9 @@ export async function enviar(enlace, {arte, fondo, efecto, perfil, enviado, docu
   } catch (e) { ajustes = null; falloAjustes = porque(e); }
   // La foto de usuario solo se pone desde aquí
   let conPerfil = false, falloPerfil = ""; if (perfil && !anterior) try {
-    const v = hay(PERFIL); if (!v?.archivada || !iguales(await enlace.leerVariable(PERFIL), perfil.datos)) {
+    const v = hay(PERFIL); if (!v?.archivada || !await estaIgual(enlace, PERFIL, perfil.datos)) {
       avance("Enviando tu foto de perfil…"); const tope = enlace.tope; enlace.tope = 30000;
-      try { await enlace.escribirVariable(PERFIL, perfil.datos, true); if (!iguales(await enlace.leerVariable(PERFIL), perfil.datos)) throw Error("no llegó completa"); } finally { enlace.tope = tope; }
+      try { if (!await archivarComprobada(enlace, PERFIL, perfil.datos)) throw Error("no llegó completa"); } finally { enlace.tope = tope; }
     }
     conPerfil = true;
   } catch (e) { falloPerfil = porque(e); }
@@ -93,8 +101,8 @@ async function enviarNotas(enlace, {borrar, poner}, doc, arte, avance) {
   const tope = enlace.tope; enlace.tope = 30000; avance("Enviando tus notas…");  // archivar tarda
   for (const c of borrar) { await enlace.borrarVariable(NOTA_ENVIADA + c); if ((await enlace.variables()).some(v => v.tipo === APPVAR && v.nombre === NOTA_ENVIADA + c)) throw Error("una nota no se borró"); doc.borradas = doc.borradas.filter(b => b.casilla !== c); }
   for (const {nota, casilla, texto} of poner) {
-    const datos = empacarNota(texto, arte), n = NOTA_ENVIADA + casilla; await enlace.escribirVariable(n, datos, true);
-    if (!iguales(await enlace.leerVariable(n), datos)) throw Error("una nota no llegó completa"); nota.casilla = casilla; nota.copia = texto;
+    const datos = empacarNota(texto, arte), n = NOTA_ENVIADA + casilla;
+    if (!await archivarComprobada(enlace, n, datos)) throw Error("una nota no llegó completa"); nota.casilla = casilla; nota.copia = texto;
   }
   enlace.tope = tope;
 }
@@ -102,16 +110,16 @@ async function enviarNotas(enlace, {borrar, poner}, doc, arte, avance) {
 // El fondo y el efecto van al archivo, en trozos: así no ocupan la RAM. Todos dicen de qué son, así que Brisa no usa uno a medias. Si ya están allá, no se repiten
 async function enviarTrozos(enlace, {trozos}, lista, avance) {
   const buscar = (l, n) => l.find(v => v.tipo === APPVAR && v.nombre === n), completa = l => trozos.every(t => { const v = buscar(l, t.nombre); return v?.archivada && v.bytes >= t.datos.length; }), ficha = trozos.at(-1);
-  if (completa(lista) && iguales(await enlace.leerVariable(ficha.nombre), ficha.datos)) return;
+  if (completa(lista) && await estaIgual(enlace, ficha.nombre, ficha.datos)) return;
   const total = trozos.reduce((n, t) => n + t.datos.length, 0), libre = await enlace.parametros(P.RAM, P.FLASH);
   if (libre[P.FLASH] < total + 65536) throw Error("no cabe en la memoria de la calculadora. Borra alguna aplicación que no uses");
   if (libre[P.RAM] < Math.max(...trozos.map(t => t.datos.length)) + 256) throw Error("falta RAM libre para pasarlo. Borra o archiva algún programa");
   const tope = enlace.tope; enlace.tope = 30000;  // archivar tarda
   if (trozos.length > 1 && buscar(lista, ficha.nombre)) await enlace.escribirVariable(ficha.nombre, new Uint8Array(1), true);  // si esto se corta a la mitad, que lo anterior no parezca entero
   let van = 0;
-  for (const t of trozos) { avance(`${Math.floor(van * 100 / total)} %`); await enlace.escribirVariable(t.nombre, t.datos, true); van += t.datos.length; }
-  enlace.tope = tope; avance("comprobando");
-  if (!completa(await enlace.variables()) || !iguales(await enlace.leerVariable(ficha.nombre), ficha.datos)) throw Error("no llegó completo");
+  for (const t of trozos.slice(0, -1)) { avance(`${Math.floor(van * 100 / total)} %`); await enlace.escribirVariable(t.nombre, t.datos, true); van += t.datos.length; }
+  const bien = await archivarComprobada(enlace, ficha.nombre, ficha.datos); enlace.tope = tope; avance("comprobando");
+  if (!bien || !completa(await enlace.variables())) throw Error("no llegó completo");
 }
 // Solo hay un efecto en la calculadora: el nuevo reemplaza al de antes, y se borra lo que sobre de él
 async function ponerEfecto(enlace, efecto, lista, avance) {

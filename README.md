@@ -5,11 +5,11 @@
 <p align="center"><img src="docs/editor.png" alt="El editor de Brisa acomodando los widgets del escritorio y, a la derecha, la calculadora mostrando lo mismo"></p>
 
 > [!IMPORTANT]
-> **Brisa ya corre en una TI-84 Plus C Silver Edition real.** El editor todavía no la instala: el archivo para la calculadora está en [Releases](https://github.com/dnnyhr/brisa/releases/latest), y abajo se explica [cómo ponerlo](#instalar-en-la-calculadora). Después, el botón «Guardar cambios» le lleva tus datos.
+> **Brisa ya corre en una TI-84 Plus C Silver Edition real.** El editor todavía no la instala: el archivo para la calculadora está en [Releases](https://github.com/dnnyhr/brisa/releases/latest), y abajo se explica [cómo ponerlo](#instalar-en-la-calculadora). Después, el botón «Guardar cambios» le lleva tus datos, tu fondo y tu efecto.
 >
-> La 1.4.2 ya se probó ahí: las ventanas abren y cierran limpias con las teclas de la barra, cada toque escribe una sola letra, las notas se guardan y al encenderla vuelve directo a Brisa. Lo que todavía falta comprobar está en [docs/calculadora.md](docs/calculadora.md).
+> Las versiones anteriores ya se probaron ahí: las ventanas abren y cierran limpias con las teclas de la barra, cada toque escribe una sola letra, las notas se guardan y al encenderla vuelve directo a Brisa. Lo que todavía falta comprobar está en [docs/calculadora.md](docs/calculadora.md).
 >
-> Este código ya es la 1.8.0: inicio de sesión con foto y clave, cursor, panel de control, calculadora, papelera, nueve efectos, widgets que acomodas desde el editor y módulos que se apagan. Solo se ha probado en el emulador; en la calculadora está la 1.7.0. En Releases sigue la 1.4.2.
+> La 1.8.0 trae inicio de sesión con foto y clave, cursor, panel de control, calculadora, papelera, nueve efectos, widgets que acomodas desde el editor y módulos que se apagan. Ya se instaló en la calculadora y el fondo llegó completo, pero lo nuevo solo se ha probado a fondo en el emulador.
 
 ## Qué hace
 
@@ -69,7 +69,7 @@ En el editor, **Escritorio** muestra la pantalla de la calculadora, y ahí arras
 
 Funciona en macOS 11 o posterior, con Intel o Apple Silicon.
 
-1. Descarga `Brisa-1.4.2.dmg` de [Releases](https://github.com/dnnyhr/brisa/releases/latest).
+1. Descarga `Brisa-1.8.0.dmg` de [Releases](https://github.com/dnnyhr/brisa/releases/latest).
 2. Ábrelo y arrastra Brisa a Aplicaciones.
 3. La primera vez, macOS avisará que no puede verificar al desarrollador, porque la app no está firmada con una cuenta de pago de Apple. Ve a **Ajustes del Sistema → Privacidad y seguridad**, baja hasta el aviso sobre Brisa y elige **Abrir de todos modos**.
 
@@ -85,14 +85,14 @@ Tus datos quedan en `~/Library/Application Support/Brisa`. Para desinstalar, bor
 
 ## Instalar en la calculadora
 
-Es solo para la **TI-84 Plus C Silver Edition**. Se ha usado en una, con el sistema 4.2. La 1.4.2 ocupa unos 393 KB del archivo; la 1.8.0, unos 197 KB, más unos 200 KB del fondo y el efecto, que le manda el editor. Hasta que lleguen, Brisa solo dice que le falta el fondo.
+Es solo para la **TI-84 Plus C Silver Edition**. Se ha usado en una, con el sistema 4.2. Ocupa unos 197 KB del archivo, más unos 200 KB del fondo y el efecto, que le manda el editor. Hasta que lleguen, Brisa solo dice que le falta el fondo.
 
 1. Haz un respaldo de lo que no quieras perder.
-2. Descarga `Brisa-1.4.2.8xk` de [Releases](https://github.com/dnnyhr/brisa/releases/latest).
+2. Descarga `Brisa-1.8.0.8xk` de [Releases](https://github.com/dnnyhr/brisa/releases/latest).
 3. Envíalo por USB con [TI Connect CE](https://education.ti.com/en/customer-support/knowledge-base/ti-83-84-plus-family/product-usage/37036), el programa de Texas Instruments, que es compatible con este modelo. Este paso no se ha probado: la calculadora de las pruebas recibió Brisa con una herramienta propia.
-4. Abre Brisa con la tecla APPS. Sal una vez, para que el editor reconozca la versión: con CLEAR en la 1.4.2, y desde el Menú a partir de la 1.8. Luego usa el botón del editor («Enviar a la calculadora» en la 1.4.2).
+4. Abre Brisa con la tecla APPS. Sal una vez, desde su Menú, para que el editor reconozca la versión. Luego presiona «Guardar cambios» en el editor: le lleva el fondo, que es lo que le falta para mostrar el escritorio.
 
-Trae un horario de ejemplo, que desaparece cuando envías el tuyo. Para quitar Brisa, bórrala en la calculadora desde la administración de memoria (2ND y MEM), en Apps.
+Si ya tenías otra Brisa, bórrala antes: las notas no se pierden. Usa el editor de la misma versión, porque el fondo cambió de formato. Trae un horario de ejemplo, que desaparece cuando envías el tuyo. Para quitar Brisa, bórrala en la calculadora desde la administración de memoria (2ND y MEM), en Apps.
 
 La firma del archivo usa una llave de Texas Instruments que la comunidad de calculadoras publicó hace años. Ni la llave ni la herramienta que firma están en este repositorio. TI no hizo ni aprobó Brisa.
 

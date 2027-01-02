@@ -78,6 +78,11 @@ test("un fondo a medias no se da por enviado y se completa al repetir", async ()
   // Se corta al cambiar de fondo y la persona vuelve al de antes: no debe creer que sigue entero
   const e = calculadoraFalsa({variables: d.variables, fallas: {lleno: 6}}); assert.ok((await x.manda(e, perro)).fallo); const f = calculadoraFalsa({variables: e.variables}); r = await x.manda(f, gato); assert.ok(r.conFondo && enCalc(f, gato), "el anterior se repara");
 });
+test("lo que queda entre dos páginas de la Flash se escribe otra vez, en lugar de darlo por perdido", async () => {
+  const c = calculadoraFalsa({variables: [brisa, otra], fallas: {borde: {BrisaFX: 1, BrisaNA: 2}}}), x = persona(["uno"]), r = await x.manda(c, gato); assert.deepEqual([r.conFondo, r.fallo, r.falloNotas], [true, "", ""]); assert.ok(enCalc(c, gato)); assert.deepEqual(notasDe(c), {A: "uno"});
+  assert.deepEqual(["BrisaFX", "BrisaNA"].map(n => c.escrito.filter(e => e === n).length), [2, 3]);
+  c.variables.find(v => v.nombre === "BrisaNA").borde = true; x.doc.notas.push({texto: "dos"}); await x.manda(c, gato); assert.deepEqual(notasDe(c), {A: "uno", B: "dos"}, "una que ya estaba ahí no detiene el envío ni se toca");
+});
 test("si el fondo no cabe lo dice, y una Brisa anterior no lo recibe", async () => {
   const x = persona(); for (const [falta, dice] of [[{flash: 150000}, /no cabe/], [{ram: 8300}, /falta RAM/]]) { const r = await x.manda(calculadoraFalsa({variables: [brisa], ...falta}), gato); assert.match(r.fallo, dice); assert.equal(r.conFondo, false); }
   const c = calculadoraFalsa({variables: [brisa, recuerdo(5, [], MARCA_ANTERIOR)]}), r = await x.manda(c, gato); assert.equal(r.anterior, true); assert.deepEqual(c.escrito, ["BrisaDat"]);

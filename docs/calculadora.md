@@ -4,7 +4,7 @@ Brisa corre como aplicación en una TI-84 Plus C Silver Edition real (sistema 4.
 
 ## Lo que ya se comprobó en la calculadora real
 
-- El sistema acepta la aplicación firmada y Brisa se abre y se usa. Se instalaron las versiones 1.2, 1.3, 1.4.0, 1.4.1, 1.4.2, 1.5.0, 1.6.0 y 1.7.0.
+- El sistema acepta la aplicación firmada y Brisa se abre y se usa. Se instalaron las versiones 1.2, 1.3, 1.4.0, 1.4.1, 1.4.2, 1.5.0, 1.6.0, 1.7.0 y 1.8.0.
 - Los datos y las notas enviados desde el editor llegan completos: al leerlos de vuelta son iguales. Las tareas marcadas en la calculadora vuelven al editor.
 - Se puede escribir una nota y guardarla: queda en su propia variable y sigue ahí después de reinstalar Brisa.
 - Con un programa de prueba aparte se midieron los comandos de la pantalla (puertos 10h y 11h), el reloj (45h a 48h), los valores con que el sistema deja la pantalla y la memoria, y dónde hay RAM libre.
@@ -39,15 +39,19 @@ Se instaló en la calculadora sin cambiar las notas ni los datos. Falta verla ah
 - **Salvapantallas.** Dibuja la burbuja fila por fila, con el fondo incluido. Falta ver ahí si se mueve suave y cuánta batería gasta.
 - **Sonido.** Brisa puede tocar grabaciones por el puerto de enlace, pero no trae ninguna: la opción solo aparece si quien la arma le da las suyas. El puerto real ya sonó, con otro programa y una bocina con un transistor; los sonidos de Brisa todavía no se han oído ahí.
 
-## La 1.8.0, sin instalar
+## La 1.8.0, instalada y sin repasar
 
-Todo lo de esta versión se ha visto solo en el emulador. En la calculadora falta ver:
+Se instaló el 2 de enero de 2027, en 132 segundos, sin cambiar las notas ni los datos. El fondo y el efecto, 27 variables, se leyeron de vuelta y son iguales. Se enviaron con una herramienta propia: desde el editor, el envío de esta versión solo se ha probado contra una calculadora simulada.
+
+Al leer de vuelta apareció algo del sistema de Texas Instruments: si el encabezado de una variable archivada queda partido entre dos páginas de la Flash, por USB devuelve otra parte de la memoria. Escrita de nuevo cae en otro lugar y se lee bien. Ahora el editor también lo hace así, y en el emulador Brisa lee bien una pieza en ese lugar.
+
+Lo demás de esta versión se ha visto solo en el emulador. En la calculadora falta ver:
 
 - **El cursor.** Para dibujarse encima, lee de la pantalla lo que tapa. La lectura del controlador real puede venir desplazada, y eso no se ha medido.
 - **Los efectos.** En el emulador, el selector tarda lo mismo con efecto que sin él. Falta ver si ahí también, y cuánto tardan en crecer.
 - **El inicio de sesión** y su animación, y la velocidad de las gráficas de la Calculadora.
-- **El tamaño.** Ocupa 12 páginas, la mitad que la 1.7.0, que ya está instalada. El fondo y el efecto van aparte, en unos 200 KB del archivo.
-- **El escritorio.** El fondo cambió de formato, y ahora también Paisaje y Noche se envían desde el editor: después de instalar la 1.8.0 hay que presionar «Guardar cambios» una vez. Falta ver cuánto tarda.
+- **El tamaño.** Ocupa 12 páginas, la mitad que la 1.7.0, que ya se usó ahí. El fondo y el efecto van aparte, en unos 200 KB del archivo.
+- **El escritorio.** El fondo cambió de formato, y ahora también Paisaje y Noche se envían desde el editor: después de instalar la 1.8.0 hay que presionar «Guardar cambios» una vez. Con la herramienta propia, comprobando cada pieza, tardó cerca de minuto y medio.
 - **Los widgets.** La pecera redibuja un pez por vez; en el emulador toma unas 37 milésimas por paso. Falta ver si se mueve suave.
 
 ### Si se te olvida la clave

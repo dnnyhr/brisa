@@ -90,3 +90,10 @@ test("el fondo se ve igual esté donde esté en la Flash", () => {
   const bien = recorre(c => c.ponFoto(fondo)); for (const p of [0x7C, 0x90]) assert.deepEqual(recorre(c => c.ponFoto(fondo, p)).map((v, i) => cambio(v, bien[i]).n), bien.map(() => 0), p.toString(16));
   for (const s of [3, 7, 13]) assert.deepEqual(recorre(c => fondo.trozos.forEach((t, k) => pon(c, t, 0x20 + (k * s + s) % 29 * 2, 0x4000 + (k * 2731 * s + 97 * s) % 16384))).map((v, i) => cambio(v, bien[i]).n), bien.map(() => 0), "regados, " + s);
 });
+test("el fondo se ve igual aunque el encabezado de una pieza quede partido entre dos páginas", () => {
+  const fondo = fondoDe(), bien = maquina({fondo}).foto(), {trozos} = fondo;
+  for (let d = 1; d < 22; d++) for (const cual of [4, 23]) {
+    const f = maquina({antes: c => { let n = 0x100; trozos.forEach(({nombre, datos}, i) => { if (i === cual) n = (n + 16383 & ~16383) - d; c.archivaVariable(nombre, datos, 0x20 + (n >> 14), 0x4000 + (n & 16383)); n += datos.length + 12 + nombre.length; }); }}).foto();
+    assert.equal(cambio(bien, f).n, 0, `pieza ${cual}, a ${d} del borde`);
+  }
+});
