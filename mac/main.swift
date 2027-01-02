@@ -6,6 +6,7 @@ import WebKit
 
 #if PRUEBA
 let entorno = ProcessInfo.processInfo.environment
+var despierta: NSObjectProtocol?
 #endif
 
 // MARK: - Archivos
@@ -69,6 +70,11 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
         ventana.title = "Brisa"; ventana.minSize = NSSize(width: 960, height: 620); ventana.contentView = web; ventana.isReleasedWhenClosed = false; ventana.delegate = self
         ventana.appearance = NSAppearance(named: .aqua)
         ventana.center(); ventana.setFrameAutosaveName("Brisa"); ventana.makeKeyAndOrderFront(nil)
+        #if PRUEBA
+        // Tapada, macOS frena la página y la prueba se queda sin tiempo: siempre al frente, en cualquier escritorio
+        ventana.level = .floating; ventana.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; ventana.orderFrontRegardless()
+        despierta = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "prueba")
+        #endif
         web.load(URLRequest(url: URL(string: "brisa://app/")!))
         ventana.makeFirstResponder(web)
         ultima = Vigia.conectada()
