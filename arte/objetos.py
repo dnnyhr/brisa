@@ -143,6 +143,62 @@ def dibujo(k):
             return (s + cuerpo(r, "url(#o_aguaV)") + '<path d="M-19-13.500q0-1.700 1.700-1.700h34.600q1.700 0 1.700 1.700v3Q0-10-19-7z" fill="url(#o_brillo)" fill-opacity=".9"/><rect x="11.500" y="-14.800" width="6.500" height="4" rx=".9" fill="url(#o_rojoV)" stroke="#5e0500" stroke-opacity=".5" stroke-width=".4"/>'
                     '<rect x="-17" y="-8.500" width="34" height="22.500" fill="url(#o_papel)" stroke="#04223f" stroke-opacity=".5" stroke-width=".5"/><path d="M-13.500-3.500H-1M-13.500.500H-1M-13.500 4.500H-4" stroke="#86a9c6" stroke-width="1.200"/>' + esfera(7.500, 3.500, 6.500, "o_verdeO") + reflejo(7.500, 3.200, 5.800))
         return (s + '<g transform="rotate(-5)">' + cuerpo(r, "url(#o_papel)", o=.4) + '<rect x="-17" y="-13" width="34" height="27" fill="url(#o_pant)"/><circle cx="9" cy="-6" r="6" fill="url(#o_luz)"/><path d="M-17 7Q-6-3 4 3T17 1V14H-17z" fill="url(#o_verdeV)"/><path d="M-17-13H17V-6Q-2-3-17 6z" fill="url(#o_brillo)" fill-opacity=".45"/></g>')
+    if k == "calculadora":
+        r = '<rect x="-15" y="-20" width="30" height="39" rx="3.500"%s/>'
+        teclas = "".join('<rect x="%s" y="%s" width="5" height="4.300" rx="1.100" fill="#00162e" fill-opacity=".3" transform="translate(.3 .7)"/><rect x="%s" y="%s" width="5" height="4.300" rx="1.100" fill="url(#%s)"/>'
+                         % (x, y, x, y, "o_rojoV" if (c, f) == (3, 0) else "o_verdeV" if (c, f) == (3, 3) else "o_azulV" if c == 3 else "o_papel") for f in range(4) for c in range(4) for x, y in [(-12 + 6.3 * c, -6.300 + 5.8 * f)])
+        return (piso(0, 19.500, 19, 4) + cuerpo(r, "url(#o_metal)", "#1a2733") + '<rect x="-12" y="-17" width="24" height="8.500" rx="1.200" fill="url(#o_pant)" stroke="#04223f" stroke-opacity=".6" stroke-width=".6"/>'
+                '<path d="M1-14.800h3v4M6-14.800h3.500v2H6v2h3.500" fill="none" stroke="#fff" stroke-width="1.100"/><path d="M-11.500-16.500h23v3q-11 .5-23 3z" fill="#fff" fill-opacity=".35"/>' + teclas
+                + '<path d="M-14-17q0-2 2-2H12q2 0 2 2V-9Q-4-7-14 4z" fill="url(#o_brillo)" fill-opacity=".3"/>')
+    if k == "papelera":  # un cesto de vidrio con papeles
+        bola = '<path d="M%s %sl4-3 5 1 2 4-2 5-5 1-4-3z" fill="url(#o_papel)" stroke="#35506a" stroke-opacity=".5" stroke-width=".6"/><path d="M%s %sl3 2 4-2M%s %sl2 3" fill="none" stroke="#8fabc2" stroke-width=".8"/>'
+        c = '<path d="M-15-11H15L11.500 16.500Q11 19 8.500 19H-8.500Q-11 19-11.500 16.500z"%s/>'
+        lineas = "".join('<path d="M%s-9 %s 17" stroke="#fff" stroke-opacity=".6" stroke-width="1.100"/>' % (a, a * .74) for a in (-10, -5, 0, 5, 10))
+        return (piso(0, 19.500, 17, 4) + "".join(bola % (x, y, x + 1, y + 2, x + 5, y + 4) for x, y in ((-10, -14), (0, -16), (-4, -19)))
+                + '<g opacity=".8">' + c % ' fill="url(#o_aguaV)" stroke="#04223f" stroke-opacity=".6" stroke-width=".8"' + "</g>" + lineas + '<path d="M-12.300 4Q0 7 12.700 4L12 9Q0 12-11.700 9z" fill="#fff" fill-opacity=".3"/>'
+                '<path d="M-14-10H14L13-2Q-2-1-12 9z" fill="url(#o_brillo)" fill-opacity=".55"/><ellipse cx="0" cy="-11" rx="15.500" ry="3" fill="none" stroke="#0a5f96" stroke-width="2"/><ellipse cx="0" cy="-11.400" rx="15.500" ry="3" fill="none" stroke="#d9f6ff" stroke-width=".9"/>')
+    if k == "pantalla":  # un monitor con el paisaje
+        r = '<rect x="-21" y="-18" width="42" height="29" rx="2.500"%s/>'
+        return (piso(0, 19.500, 17, 3.500) + '<path d="M-4 10H4L6 17H-6z" fill="url(#o_cromo)"/><ellipse cx="0" cy="17.500" rx="11" ry="2.600" fill="url(#o_metal)" stroke="#1a2733" stroke-opacity=".5" stroke-width=".6"/>' + cuerpo(r, "url(#o_negro)", "#000")
+                + '<rect x="-18.500" y="-15.500" width="37" height="23.500" fill="url(#o_pant)"/><circle cx="9" cy="-9" r="6" fill="url(#o_luz)"/><path d="M-18.500 3Q-7-6 4 0T18.500-2V8H-18.500z" fill="url(#o_verdeV)"/><path d="M-20-17H20V-8Q-4-6-20 4z" fill="url(#o_brillo)" fill-opacity=".38"/>')
+    if k == "cursor":  # un raton y su flecha
+        r = '<path d="M5-9q9 0 9 11v6q0 11-9 11T-4 8V2q0-11 9-11z"%s/>'
+        return (piso(4, 19, 14, 3.500) + '<path d="M5-9Q5-19 14-19T22-14" fill="none" stroke="#5f6b77" stroke-width="1.800"/>' + cuerpo(r, "url(#o_papel)", "#1a2733") + '<path d="M5-8.500V1M-3.700 1.200Q5 4 13.700 1.200" fill="none" stroke="#8995a0" stroke-width=".9"/><rect x="3.400" y="-5" width="3.200" height="6.500" rx="1.600" fill="url(#o_azulV)"/>'
+                '<path d="M5-8Q12-8 13 1 5 3-3 4.500-4-8 5-8z" fill="url(#o_brillo)" fill-opacity=".5"/><path d="M-20-20V4.500L-14.200-.800-10.800 7-6.600 5.100-10-2.300-2.300-2.700z" fill="#00162e" fill-opacity=".25" transform="translate(1 1.300)"/><path d="M-20-20V4.500L-14.200-.800-10.800 7-6.600 5.100-10-2.300-2.300-2.700z" fill="url(#o_papel)" stroke="#07213a" stroke-width="1.500" stroke-linejoin="round"/>')
+    if k == "cuenta":  # una persona de vidrio
+        t = '<path d="M-17 18q-1-14 10-15.500H7Q18 4 17 18q0 1-1.500 1h-31q-1.500 0-1.500-1z"%s/>'
+        return (piso(0, 19.500, 20, 4) + cuerpo(t, "url(#o_verdeV)", "#0c3f05") + '<path d="M-5 3 0 9 5 3z" fill="#fff" fill-opacity=".8"/><path d="M-15.500 14Q-15 5-7 4H7q6 1 7.500 6Q0 9-15.500 14z" fill="url(#o_brillo)" fill-opacity=".5"/><circle cx="0" cy="-8" r="10" fill="url(#o_sol)" stroke="#8a4a04" stroke-opacity=".55" stroke-width=".7"/>'
+                '<path d="M-10-8Q-11-19 0-19T10-8Q6-13 0-12.500T-10-8z" fill="url(#o_made)"/>' + reflejo(0, -9, 8.5).replace('fill="url(#o_brillo)"', 'fill="url(#o_brillo)" fill-opacity=".45"'))
+    if k == "sonido":
+        ondas = "".join('<path d="M%s %sQ%s 0 %s %s" fill="none" stroke="url(#o_azulV)" stroke-width="2.600" stroke-linecap="round"/>' % (6 + 4.5 * i, -6 - 4 * i, 10 + 7.5 * i, 6 + 4.5 * i, 6 + 4 * i) for i in range(3))
+        r = '<path d="M-20-6.500h7L1-17q1.500-1 1.500 1V16q0 2-1.500 1L-13 6.500h-7q-1.500 0-1.500-1.500V-5q0-1.500 1.500-1.500z"%s/>'
+        return piso(-6, 19.500, 15, 3.500) + cuerpo(r, "url(#o_metal)", "#1a2733") + '<path d="M-13-6.500v13" stroke="#5f6b77" stroke-width="1"/><path d="M-20.500-5.500h8L1.500-16V-4Q-8-3-20.500 2z" fill="url(#o_brillo)" fill-opacity=".6"/>' + ondas
+    if k == "efectos":  # burbujas
+        b = lambda x, y, r: '<circle cx="%s" cy="%s" r="%s" fill="url(#o_aguaV)" fill-opacity=".55" stroke="#0a5f96" stroke-opacity=".6" stroke-width=".8"/><circle cx="%s" cy="%s" r="%s" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1"/>' % (x, y, r, x, y, r - 1.1) + reflejo(x, y, r - 1)
+        e = lambda x, y, s: '<path d="M0-6Q.8-.8 6 0 .8.8 0 6-.8.8-6 0-.8-.8 0-6z" transform="translate(%s %s) scale(%s)" fill="url(#o_sol)" stroke="#b86a04" stroke-opacity=".5" stroke-width=".5"/>' % (x, y, s)
+        return piso(0, 20, 18, 3.5) + b(-6, 3, 14.5) + b(12, -8, 8.5) + b(13, 11, 5.5) + e(-12, -15, 1.1) + e(20, 3, .7)
+    if k == "energia":  # una pila
+        r = '<rect x="-10" y="-15" width="20" height="34" rx="3.500"%s/>'
+        return (piso(0, 20, 15, 3.5) + '<rect x="-4.500" y="-19.500" width="9" height="6" rx="1.500" fill="url(#o_cromo)" stroke="#1a2733" stroke-opacity=".5" stroke-width=".5"/>' + cuerpo(r, "url(#o_metal)", "#1a2733")
+                + '<rect x="-7.500" y="-7" width="15" height="23.500" rx="1.800" fill="url(#o_verdeV)" stroke="#0c3f05" stroke-opacity=".5" stroke-width=".5"/><path d="M2.500-5-4.500 6H0L-2 14 5 3H.5z" fill="#fff" stroke="#0c3f05" stroke-opacity=".5" stroke-width=".6"/><path d="M-9-12q0-2 2-2h4V17q-6 1-6-2z" fill="#fff" fill-opacity=".45"/>')
+    if k == "flor":
+        return ('<path d="M0 4Q3 14 0 22" stroke="#2c8a12" stroke-width="2.600" fill="none"/><path d="M1 15q9-9 15-3-7 7-15 3z" fill="url(#o_verdeV)" stroke="#0c3f05" stroke-opacity=".5" stroke-width=".6"/>'
+                + "".join('<ellipse cx="0" cy="-12.500" rx="5.600" ry="8.500" fill="url(#o_rojoV)" stroke="#8a1a08" stroke-opacity=".45" stroke-width=".7" transform="rotate(%d 0 -3)"/>' % a for a in range(0, 360, 60)) + '<circle cx="0" cy="-3" r="5.800" fill="url(#o_sol)" stroke="#8a4a04" stroke-opacity=".5" stroke-width=".6"/>')
+    if k == "pez":
+        return ('<path d="M9 0 20-9Q17 0 20 9z" fill="url(#o_rojoV)" stroke="#5e0500" stroke-opacity=".5" stroke-width=".7"/><path d="M-20 0Q-8-14 11 0-8 14-20 0z" fill="url(#o_sol)" stroke="#8a4a04" stroke-opacity=".6" stroke-width=".8"/><path d="M-6-7.300Q-2 0-6 7.300M1-6Q5 0 1 6" fill="none" stroke="#fff" stroke-width="2.600"/>'
+                '<path d="M-17-2Q-6-11 8-2-6-4-17-2z" fill="url(#o_brillo)" fill-opacity=".7"/><circle cx="-12.500" cy="-1.500" r="1.900" fill="#0b2f4f"/>' + "".join('<circle cx="%s" cy="%s" r="%s" fill="#fff" fill-opacity=".5" stroke="#fff" stroke-width=".8"/>' % v for v in ((-18, -11, 2.4), (-13, -17, 1.6))))
+    if k == "globo":
+        return ('<path d="M-5 12-3.500 17M5 12 3.500 17" stroke="#5c3a12" stroke-width="1"/><path d="M-15-5a15 15 0 0 1 30 0Q14 6 5 12.500H-5Q-14 6-15-5z" fill="url(#o_rojoV)" stroke="#5e0500" stroke-opacity=".5" stroke-width=".8"/><path d="M-5 12.500Q-10 2-7.500-8T0-20Q5-18 7.500-8T5 12.500z" fill="#fff" fill-opacity=".85"/><path d="M-2 12.500Q-3.500 0-2-19.800h4Q3.500 0 2 12.500z" fill="url(#o_azulV)"/>'
+                '<path d="M-13-7Q-11-17-1-19 8-17 11-11-3-9-13-2z" fill="url(#o_brillo)" fill-opacity=".55"/><rect x="-4.500" y="16.500" width="9" height="6" rx="1.300" fill="url(#o_made)"/>')
+    if k == "cohete":
+        return ('<g transform="rotate(38)"><path d="M-3.500 12Q0 26 3.500 12z" fill="url(#o_sol)"/><path d="M-6 3-12 13-5 11zM6 3 12 13 5 11z" fill="url(#o_rojoV)" stroke="#5e0500" stroke-opacity=".5" stroke-width=".7"/><path d="M0-21Q9-11 6 12H-6Q-9-11 0-21z" fill="url(#o_papel)" stroke="#23405a" stroke-opacity=".6" stroke-width=".8"/>'
+                '<path d="M0-21Q5-15.500 6.300-9.500H-6.300Q-5-15.500 0-21z" fill="url(#o_rojoV)"/><circle cx="0" cy="-3" r="4" fill="url(#o_aguaV)" stroke="#35506a" stroke-width="1.200"/><path d="M-5.500-8Q-5-15 0-20V11h-5Q-7 0-5.500-8z" fill="#fff" fill-opacity=".4"/></g>')
+    if k == "planeta":
+        return ('<path d="M-21 7Q-24-1-10-7" fill="none" stroke="#ffe9a0" stroke-width="2.600"/><circle cx="0" cy="0" r="14" fill="url(#o_azulV)" stroke="#04223f" stroke-opacity=".5" stroke-width=".8"/><path d="M-13-4Q0 1 13.500-4M-13.500 3Q0 8 13 4" fill="none" stroke="#c9f6ff" stroke-opacity=".55" stroke-width="2.400"/>' + reflejo(0, -1, 12.5)
+                + '<path d="M-21 7Q-16 13 4 6T22-8Q21-12 11-9.500" fill="none" stroke="#c77d12" stroke-opacity=".5" stroke-width="3.600"/><path d="M-21 7Q-16 13 4 6T22-8Q21-12 11-9.500" fill="none" stroke="#ffe9a0" stroke-width="2.600"/>')
+    if k == "hoja":
+        return ('<path d="M-17 19Q-10 8-4 3" stroke="#2c8a12" stroke-width="2.600" stroke-linecap="round" fill="none"/><path d="M-12 11Q-18-12 18-18 19 15-12 11z" fill="url(#o_verdeV)" stroke="#0c3f05" stroke-opacity=".55" stroke-width=".8"/><path d="M-11 10Q0-4 15-15M-4 2Q-5-5-3-9M3-5Q9-3 13-4M-3 1Q5 5 9 4" fill="none" stroke="#eaffc8" stroke-opacity=".8" stroke-width="1.200"/>'
+                '<path d="M-12.500 4Q-13-11 16-16.500 8-8-12.500 4z" fill="url(#o_brillo)" fill-opacity=".55"/><circle cx="6" cy="7" r="2.800" fill="url(#o_aguaV)" stroke="#fff" stroke-opacity=".8" stroke-width=".6"/>')
     raise KeyError(k)
 
 

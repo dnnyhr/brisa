@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {abrirArte} from "../web/nucleo/arte.js";
-import {empacar, empacarFoto, claveDe, empacarNota, leerNota, ramNecesaria, MARCA_RECUERDO, LARGO_RECUERDO} from "../web/nucleo/armar.js";
+import {empacar, empacarFoto, claveDe, empacarNota, leerNota, ramNecesaria, MARCA_RECUERDO, LARGO_RECUERDO, DE_FABRICA, huellaClave, leerSistema, empacarSistema} from "../web/nucleo/armar.js";
 import {leerDocumento, revisar} from "../web/nucleo/datos.js";
 import {fondoDeFoto} from "../web/nucleo/fondos.js";
 import {Enlace, APP, APPVAR, P} from "../web/editor/usb.js";
@@ -28,7 +28,7 @@ test("los bytes son los mismos que manda el programa que ya funcionó con la cal
 });
 test("envía los datos, los comprueba, pone el reloj y no toca lo demás", async () => {
   const c = calculadoraFalsa({variables: [brisa, otra]}), x = persona(), r = await x.manda(c), v = c.variables.find(v => v.nombre === "BrisaDat");
-  assert.deepEqual([...v.datos], [...x.bloque().bloque]); assert.deepEqual(c.escrito, ["BrisaDat"]); assert.equal(c.reloj, 947000000); assert.equal(c.abiertas, 0); assert.ok(c.variables.includes(brisa) && c.variables.includes(otra));
+  assert.deepEqual([...v.datos], [...x.bloque().bloque]); assert.deepEqual(c.escrito, ["BrisaDat", "BrisaSis"]); assert.equal(c.reloj, 947000000); assert.equal(c.abiertas, 0); assert.ok(c.variables.includes(brisa) && c.variables.includes(otra));
   assert.equal(r.traidas, 0); assert.equal(r.anterior, false); assert.equal(r.enviado.clave, claveDe(x.bloque().bloque)); assert.equal(x.avances.at(-1), "Comprobando…");
   await x.manda(c); assert.equal(c.variables.filter(v => v.nombre === "BrisaDat").length, 1, "reemplaza, no duplica");
 });
@@ -58,12 +58,18 @@ test("sin Brisa o sin memoria no escribe nada", async () => {
   await x.manda(calculadoraFalsa({variables: [brisa], ram: pide}));
 });
 const rgb = semilla => Uint8Array.from({length: 230400}, (_, i) => i * semilla >> 5 & 255), hazFoto = (nombre, semilla) => empacarFoto({nombre, ...fondoDeFoto(rgb(semilla), arte)}, arte), gato = hazFoto("Gato", 3), perro = hazFoto("Perro", 5);
+test("los ajustes: lo cambiado en un lado pasa al otro, y si no cambian no se escriben", async () => {
+  const c = calculadoraFalsa({variables: [brisa]}), x = persona(); x.doc.sistema = {...DE_FABRICA, efecto: 8, clave: huellaClave("1234")}; await x.manda(c); const v = () => c.variables.find(v => v.nombre === "BrisaSis"), alla = () => leerSistema(v().datos);
+  assert.deepEqual([alla().efecto, alla().clave], [8, huellaClave("1234")]); c.escrito.length = 0; let r = await x.manda(c); assert.deepEqual([c.escrito, r.trajo], [["BrisaDat"], false]);
+  v().datos = empacarSistema({...alla(), efecto: 5, clave: 0}); x.doc.sistema.cursor = true; r = await x.manda(c); assert.ok(r.trajo); for (const s of [alla(), x.doc.sistema]) assert.deepEqual([s.efecto, s.clave, s.cursor], [5, 0, true], "se juntan");
+});
+
 const enCalc = (c, f) => f.trozos.every(t => { const v = c.variables.filter(v => v.nombre === t.nombre); return v.length === 1 && v[0].archivada && Buffer.compare(v[0].datos, t.datos) === 0; });
 test("la foto viaja completa, no se repite si ya está, y se puede cambiar por otra", async () => {
   const c = calculadoraFalsa({variables: [brisa, otra]}), x = persona(); x.doc.fondo = "Gato"; let r = await x.manda(c, gato);
-  assert.equal(gato.trozos.length, 19); assert.ok(gato.trozos.every(t => t.datos.length <= 8197)); assert.ok(enCalc(c, gato)); assert.equal(r.enviado.clave, claveDe(x.bloque().bloque, gato)); assert.ok(x.avances.some(t => /foto… \d\d %/.test(t)));
+  assert.equal(gato.trozos.length, 22); assert.ok(gato.trozos.every(t => t.datos.length <= 8197)); assert.ok(enCalc(c, gato)); assert.equal(r.enviado.clave, claveDe(x.bloque().bloque, gato)); assert.ok(x.avances.some(t => /foto de fondo… \d\d %/.test(t)));
   c.escrito.length = 0; await x.manda(c, gato); assert.deepEqual(c.escrito, ["BrisaDat"], "la misma foto no se envía otra vez");
-  x.doc.fondo = "Perro"; c.escrito.length = 0; r = await x.manda(c, perro); assert.equal(c.escrito.length, 21); assert.equal(c.escrito[1], "BrisaFS", "primero anula la anterior"); assert.ok(enCalc(c, perro)); assert.notEqual(gato.id, perro.id); assert.ok(c.variables.includes(otra));
+  x.doc.fondo = "Perro"; c.escrito.length = 0; r = await x.manda(c, perro); assert.equal(c.escrito.length, 24); assert.equal(c.escrito[1], "BrisaFV", "primero anula la anterior"); assert.ok(enCalc(c, perro)); assert.notEqual(gato.id, perro.id); assert.ok(c.variables.includes(otra));
 });
 test("una foto a medias no se da por enviada y se completa al repetir", async () => {
   const c = calculadoraFalsa({variables: [brisa], fallas: {lleno: 9}}), x = persona(); let r = await x.manda(c, gato); assert.match(r.fallo, /desconectó/); assert.equal(r.conFoto, false); assert.equal(x.doc.enviado.clave, claveDe(x.bloque().bloque), "los datos sí llegaron y queda anotado, sin la foto"); assert.ok(!enCalc(c, gato));
@@ -82,8 +88,8 @@ test("dice cuando no puede saber qué Brisa hay", async () => {
   assert.equal((await persona().manda(calculadoraFalsa({variables: [brisa]}))).sinRecuerdo, true); assert.equal((await persona().manda(calculadoraFalsa({variables: [brisa, recuerdo(5, [])]}))).sinRecuerdo, false);
 });
 test("si algo falla lo dice, cierra la conexión y no lo da por enviado", async () => {
-  let c = calculadoraFalsa({fallas: {mudo: true}}); await assert.rejects(persona().manda(c), e => /sal con CLEAR/.test(explicar(e))); assert.deepEqual([c.abiertas, c.reinicio], [0, true]);
-  c = calculadoraFalsa({variables: [brisa], fallas: {trabada: true}}); await persona().manda(c); assert.equal(c.escrito.length, 1, "se recupera reiniciando la conexión");
+  let c = calculadoraFalsa({fallas: {mudo: true}}); await assert.rejects(persona().manda(c), e => /sal desde su menú/.test(explicar(e))); assert.deepEqual([c.abiertas, c.reinicio], [0, true]);
+  c = calculadoraFalsa({variables: [brisa], fallas: {trabada: true}}); await persona().manda(c); assert.equal(c.escrito.length, 2, "se recupera reiniciando la conexión");
   c = calculadoraFalsa({variables: [brisa], fallas: {pierde: true}}); let x = persona(); await assert.rejects(x.manda(c), /no llegaron completos/); assert.equal(x.doc.enviado, null); assert.equal(c.abiertas, 0);
   for (let corte = 1; corte < 30; corte += 3) { c = calculadoraFalsa({variables: [brisa], fallas: {corte}}); x = persona(); await x.manda(c).catch(e => assert.match(e.message, /desconectó/)); assert.equal(c.abiertas, 0); }
   c = calculadoraFalsa({variables: [brisa], fallas: {reloj: true}}); assert.equal((await persona().manda(c)).hora, false);

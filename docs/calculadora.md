@@ -4,7 +4,7 @@ Brisa corre como aplicación en una TI-84 Plus C Silver Edition real (sistema 4.
 
 ## Lo que ya se comprobó en la calculadora real
 
-- El sistema acepta la aplicación firmada y Brisa se abre y se usa. Se instalaron las versiones 1.2, 1.3, 1.4.0, 1.4.1, 1.4.2, 1.5.0 y 1.6.0.
+- El sistema acepta la aplicación firmada y Brisa se abre y se usa. Se instalaron las versiones 1.2, 1.3, 1.4.0, 1.4.1, 1.4.2, 1.5.0, 1.6.0 y 1.7.0.
 - Los datos y las notas enviados desde el editor llegan completos: al leerlos de vuelta son iguales. Las tareas marcadas en la calculadora vuelven al editor.
 - Se puede escribir una nota y guardarla: queda en su propia variable y sigue ahí después de reinstalar Brisa.
 - Con un programa de prueba aparte se midieron los comandos de la pantalla (puertos 10h y 11h), el reloj (45h a 48h), los valores con que el sistema deja la pantalla y la memoria, y dónde hay RAM libre.
@@ -33,11 +33,25 @@ Se instaló en la calculadora sin cambiar las notas ni los datos. Falta verla ah
 - **Apps** abre otra aplicación de la calculadora con las llamadas del sistema `_FindAppUp` y `_ExecuteApp`, y deja un gancho (`_SetAppChangeHook`) para que, al salir de ella, el sistema vuelva a Brisa. En el emulador esas llamadas están imitadas, así que falta lo principal: verlo en la calculadora. Si algo sale mal, lo esperable es que se reinicie y pierda la RAM; las notas y las aplicaciones están en el archivo.
 - La foto de fondo cambió de formato, porque lleva los iconos nuevos: al instalar la 1.6.0 hay que enviarla otra vez.
 
-## La 1.7.0, sin instalar
+## La 1.7.0, instalada y sin repasar
 
 - **Pomodoro** guarda la hora en que termina, no los segundos que lleva, y la lee del reloj de la calculadora. Por eso sigue bien aunque se apague. En la calculadora falta ver que el aviso (dos parpadeos de la luz) se note.
 - **Salvapantallas.** Dibuja la burbuja fila por fila, con el fondo incluido. Falta ver ahí si se mueve suave y cuánta batería gasta.
 - **Sonido.** Brisa puede tocar grabaciones por el puerto de enlace, pero no trae ninguna: la opción solo aparece si quien la arma le da las suyas. El puerto real ya sonó, con otro programa y una bocina con un transistor; los sonidos de Brisa todavía no se han oído ahí.
+
+## La 1.8.0, sin instalar
+
+Todo lo de esta versión se ha visto solo en el emulador. En la calculadora falta ver:
+
+- **El cursor.** Para dibujarse encima, lee de la pantalla lo que tapa. La lectura del controlador real puede venir desplazada, y eso no se ha medido.
+- **Los efectos.** En el emulador, el selector tarda lo mismo con efecto que sin él. Falta ver si ahí también, y cuánto tardan en crecer.
+- **El inicio de sesión** y su animación, y la velocidad de las gráficas de la Calculadora.
+- **El tamaño.** Ocupa 38 páginas, y la aplicación más grande que se ha instalado ahí tiene 28. Otra de prueba, de 61, se cortó dos veces al enviarla, pasado el 60 %, y no se sabe por qué. Puede que esta no entre tal como está.
+- **La foto de fondo** cambió de formato otra vez: después de instalar la 1.8.0 hay que enviarla de nuevo.
+
+### Si se te olvida la clave
+
+Deja la calculadora unos minutos sin tocar en la pantalla de la clave: Brisa se cierra sola. Entonces conéctala, quita la clave en el editor y presiona «Guardar cambios». La clave evita que alguien curiosee, pero no cifra nada: las notas siguen en la memoria de la calculadora.
 
 ## Lo que se comprobó en emuladores
 
@@ -54,12 +68,15 @@ Ninguno de los dos lleva el sistema de Texas Instruments: las llamadas que Brisa
 
 | Qué | Cómo |
 |---|---|
-| Páginas de Flash | La primera lleva el encabezado, y ella y las dos que siguen, el programa; las demás, letras e imágenes. En la memoria van hacia abajo, y Brisa averigua al abrir dónde quedó. |
-| Tamaño | Unos 393 KB con los dos fondos incluidos. Tu foto va aparte, en unos 137 KB del archivo. |
-| RAM | E8C0h a F3FBh, y tus datos justo antes (cerca de 1 KB), en la zona libre entre `FPS` y `OPS`. Si no hay sitio, avisa con el error de memoria del sistema y no empieza. |
-| Lo que recuerda | Las tareas marcadas, el fondo y los ajustes van en la variable `BrisaAju`. Si está archivada, no la toca. |
-| Notas | Cada una es una variable archivada, de `BrisaNA` a `BrisaNT`. |
-| Pomodoro | Lo que lleva, sus minutos, el sonido y si queda siempre encendida van en la variable `BrisaPom`. |
+| Páginas de Flash | La primera lleva el encabezado, y ella y las cuatro que siguen, el programa; las demás, letras e imágenes. En la memoria van hacia abajo, y Brisa averigua al abrir dónde quedó. |
+| Tamaño | Unos 623 KB con los dos fondos y los nueve efectos. Tu foto va aparte, en unos 158 KB del archivo. |
+| RAM | E8C0h a F5FBh, y tus datos justo antes (cerca de 1 KB), en la zona libre entre `FPS` y `OPS`. Si no hay sitio, avisa con el error de memoria del sistema y no empieza. |
+| Lo que recuerda | Las tareas marcadas y el fondo van en la variable `BrisaAju`. Si está archivada, no la toca. |
+| Ajustes | Cursor, inicio de sesión, efecto, animaciones, encendido, sonidos y la huella de la clave van en `BrisaSis`. Los escribe Brisa o el editor. |
+| Foto de perfil | `BrisaUsu`, archivada. Solo la cambia el editor. |
+| Calculadora | Las últimas cuentas, la función y las medidas de la gráfica van en `BrisaCal`. |
+| Notas | Cada una es una variable archivada, de `BrisaNA` a `BrisaNT`. Las de la Papelera van de `BrisaPA` a `BrisaPT`. |
+| Pomodoro | Lo que lleva y sus minutos van en la variable `BrisaPom`. |
 | Reposo | En horario de clase, con un Pomodoro andando o si está siempre encendida, a los dos minutos sale el salvapantallas. Si no, tras cinco minutos sin teclas se apaga, y al encenderla vuelve a Brisa. Si quitas el encendido directo en Ajustes, sale sola y el sistema la apaga como siempre. |
 
 ## Lo que falta comprobar
@@ -80,7 +97,8 @@ El programa trae unos datos de fábrica, pero si encuentra la variable `BrisaDat
 4. Escribe `BrisaDat`, la vuelve a leer y compara.
 5. Pone el reloj con la hora de tu equipo, y lo lee para confirmarlo.
 6. Iguala las notas de los dos lados y lee de vuelta cada una que escribe.
-7. Si tu fondo es una foto y la calculadora no tiene esa misma, la envía.
+7. Iguala los ajustes de `BrisaSis` y, si cambió, envía la foto de perfil.
+8. Si tu fondo es una foto y la calculadora no tiene esa misma, la envía.
 
 No escribe ninguna otra variable. Si la última Brisa que abriste en la calculadora es anterior a la 1.4, manda los datos y avisa que esa no los lee, sin enviar notas ni foto.
 
@@ -90,7 +108,7 @@ Al abrir, Brisa revisa la marca, el formato y el tamaño de `BrisaDat` antes de 
 
 ## La foto de fondo
 
-Una foto no cabe en la RAM, así que va al archivo en 19 variables, de `BrisaFA` a `BrisaFS`: 18 trozos de hasta 8 KB y una ficha con la paleta y el nombre. Todas llevan la misma huella. Brisa solo usa la foto si están las 19, archivadas y con la misma huella; si no, muestra Paisaje.
+Una foto no cabe en la RAM, así que va al archivo en 22 variables, de `BrisaFA` a `BrisaFV`: 21 trozos de hasta 8 KB y una ficha con la paleta y el nombre. Todas llevan la misma huella. Brisa solo usa la foto si están las 22, archivadas y con la misma huella; si no, muestra Paisaje.
 
 Al cambiar de foto, el editor primero anula la ficha anterior y escribe la nueva de última. Así, si el envío se corta, no queda una mezcla de dos fotos que parezca entera. La calculadora guarda una foto a la vez.
 
@@ -102,4 +120,4 @@ El protocolo está en `web/editor/usb.js`, sin dependencias, y es el mismo para 
 
 La app de Mac lee la lista de dispositivos USB del sistema (`mac/Calculadora.swift`): busca el fabricante 0451h, Texas Instruments, con un producto de E000h a EFFFh. Mientras no presiones el botón, no abre la conexión.
 
-Con un programa abierto, la calculadora no contesta por USB: sal de Brisa con CLEAR antes de enviar. Se apaga sola a los pocos minutos, y entonces desaparece de la lista. Es normal: enciéndela y vuelve a aparecer.
+Con un programa abierto, la calculadora no contesta por USB: sal de Brisa desde su Menú antes de guardar los cambios. Se apaga sola a los pocos minutos, y entonces desaparece de la lista. Es normal: enciéndela y vuelve a aparecer.

@@ -1,22 +1,22 @@
 import {$, h, icono, hoy, cuanto} from "./util.js";
 import {abrirArte} from "../nucleo/arte.js";
-import {armar, claveDe, empacar, empacarFoto} from "../nucleo/armar.js";
-import {leerDocumento, revisar, vacio, limpiarTexto, limpiarNota, fechaValida, TOPES, TIPOS} from "../nucleo/datos.js";
+import {armar, claveDe, empacar, empacarFoto, empacarPerfil, huellaClave, DE_FABRICA, EFECTOS} from "../nucleo/armar.js";
+import {leerDocumento, revisar, vacio, limpiarTexto, limpiarNota, fechaValida, TOPES, TIPOS, DIBUJOS} from "../nucleo/datos.js";
 import {vista} from "../nucleo/fondos.js";
 import {leer, respaldar, guardar, exportar, nativo} from "./almacen.js";
 import {vigilar, compatible, abrirEnlace} from "./calculadora.js";
 import {enviar, explicar} from "./enviar.js";
 import {Pantalla, TECLAS, ON, local} from "./pantalla.js";
-import {prepararFoto, prepararPaisaje, temaDeFoto} from "./fotos.js";
+import {prepararFoto, prepararPaisaje, prepararPerfil, temaDeFoto, hojaDePerfil, pintarPerfil} from "./fotos.js";
 import {verHorario} from "./horario.js";
 
-const SECCIONES = [["horario", "Horario", "horario"], ["tareas", "Tareas", "tareas"], ["pendientes", "Pendientes", "pendientes"], ["notas", "Notas", "notas"], ["fondos", "Fondos", "fondos"], ["general", "General", "ajustes"]];
-let doc, arte, programa, pantalla, seccion = "horario", errores = [], orden = [], armado = "", temas = [], porGuardar = 0, porArmar = 0, ultimoSigno = null, ocupado = false, usb = {modo: "sin", conectada: null}, conectar = null, enviando = "", porEnviar = "", soloDatos = "", foto = null;
+const SECCIONES = [["horario", "Horario", "horario"], ["tareas", "Tareas", "tareas"], ["pendientes", "Pendientes", "pendientes"], ["notas", "Notas", "notas"], ["fondos", "Fondos", "fondos"], ["general", "Ajustes", "ajustes"]];
+let doc, arte, programa, pantalla, seccion = "horario", errores = [], orden = [], armado = "", temas = [], porGuardar = 0, porArmar = 0, ultimoSigno = null, ocupado = false, usb = {modo: "sin", conectada: null}, conectar = null, enviando = "", porEnviar = "", soloDatos = "", foto = null, perfil = null, hojaPerfil = null, poniendoClave = false;
 const copia = v => structuredClone(v), SIGNOS = [..."áéíóúñ¿¡²³√π±·×÷≤≥≠≈°∞∫∂ΔΣθαβλμωσ→"];
 const tituloNota = t => { const s = limpiarNota(t).split("\n")[0].trim(); return s.length > 30 ? s.slice(0, 29) + "…" : s || "la nota"; };
 // Una nota que ya está en la calculadora se borra allá en el próximo envío
 const anotarBorrada = n => { if (n.casilla) doc.borradas.push({casilla: n.casilla, copia: n.copia}); }, borrarNota = n => { anotarBorrada(n); doc.notas.splice(doc.notas.indexOf(n), 1); };
-function deCero() { doc.notas.forEach(anotarBorrada); doc = {...vacio(), nombre: doc.nombre, fotos: doc.fotos, fondo: doc.fondo, paisaje: doc.paisaje, enviado: doc.enviado, foto: doc.foto, borradas: doc.borradas}; }
+function deCero() { doc.notas.forEach(anotarBorrada); doc = {...vacio(), nombre: doc.nombre, fotos: doc.fotos, fondo: doc.fondo, paisaje: doc.paisaje, enviado: doc.enviado, foto: doc.foto, borradas: doc.borradas, sistema: doc.sistema, perfil: doc.perfil}; }
 
 // ---------------------------------------------------------------- Guardar y rearmar
 let guardando = Promise.resolve();
@@ -27,21 +27,22 @@ function guardarYa() {
 }
 function anotar() { clearTimeout(porGuardar); porGuardar = setTimeout(guardarYa, 300); }
 // La app de Mac espera esto antes de cerrar
-globalThis.brisa = {guardarYa};
+globalThis.brisa = {guardarYa, pendiente: () => pendiente(), mandar: () => mandar()};
 addEventListener("pagehide", guardarYa); document.addEventListener("visibilitychange", () => { if (document.hidden) guardarYa(); });
 
-const claveVista = limpio => JSON.stringify([{...limpio, notas: limpio.notas.map(n => n.texto)}, doc.fondo, doc.fotos]);
+const claveVista = limpio => JSON.stringify([{...limpio, notas: limpio.notas.map(n => n.texto)}, doc.fondo, doc.fotos, doc.sistema, doc.perfil]);
 async function rearmar(forzar = false) {
   clearTimeout(porArmar); porArmar = 0;
   const {limpio, errores: nuevos} = revisar(doc, arte); errores = nuevos; marcarErrores();
   const clave = claveVista(limpio); if (clave === armado && !forzar) return;
   try {
     const propios = []; for (const f of doc.fotos) propios.push(await temaDeFoto(f, arte));
+    hojaPerfil = await hojaDePerfil(doc.perfil, arte); perfil = hojaPerfil && empacarPerfil(hojaPerfil);
     if (porArmar) return;  // hubo otro cambio mientras tanto
     const r = armar(limpio, {programa, arte, fondo: doc.fondo}); armado = clave; orden = limpio.tareas.map(t => t.i);
     const faltaban = propios.some(p => !temas.some(t => t.nombre === p.nombre)); temas = [...arte.temas, ...propios]; const elegida = propios.find(p => p.nombre === doc.fondo) ?? propios.find(p => p.nombre === doc.foto); if (!elegida) foto = null; else if (foto?.de !== elegida.paginas || foto.nombre !== elegida.nombre) foto = {...empacarFoto(elegida, arte), de: elegida.paginas, nombre: elegida.nombre};
     alDia(); if (faltaban && seccion === "fondos") dibujar();
-    pantalla.cargar(r, doc.recuerdo, seccion, foto);
+    pantalla.cargar(r, doc.recuerdo, seccion, {foto, sistema: doc.sistema, perfil, escritorio: alEscritorio}); alEscritorio = false; verPerfil();
   } catch (e) { console.error(e); avisar(e.message, null, true); }
 }
 // Compara lo de ahora con lo último que se envió. También cuenta lo que se cambia desde la vista previa
@@ -113,7 +114,7 @@ const VISTAS = {
       oninput: e => { n.texto = e.target.value; alto(e.target); tocar(); }, onfocus: e => { ultimoSigno = e.target; }}, "textarea"),
       quitar("nota", () => cambiar(() => borrarNota(n), `Quité «${tituloNota(n.texto)}».`)), h("p", {className: "error", "data-errores": `notas|${i}`})));
     setTimeout(() => document.querySelectorAll(".papel").forEach(alto));
-    return [cabeza("Notas", "También puedes escribirlas en la calculadora. Al enviar, las de los dos lados quedan iguales.", h("button", {type: "button", className: "principal", disabled: doc.notas.length >= TOPES.notas, onclick: () => { cambiar(() => doc.notas.push({texto: ""})); [...document.querySelectorAll(".papel")].at(-1)?.focus(); }}, "Escribir una nota")),
+    return [cabeza("Notas", "También puedes escribirlas en la calculadora. Al guardar los cambios, las de los dos lados quedan iguales.", h("button", {type: "button", className: "principal", disabled: doc.notas.length >= TOPES.notas, onclick: () => { cambiar(() => doc.notas.push({texto: ""})); [...document.querySelectorAll(".papel")].at(-1)?.focus(); }}, "Escribir una nota")),
       doc.notas.length ? h("div", {className: "signos", role: "toolbar", ariaLabel: "Signos"}, SIGNOS.map(s => h("button", {type: "button", ariaLabel: `Signo ${s}`, onmousedown: e => e.preventDefault(), onclick: () => {
         if (!ultimoSigno?.isConnected) return avisar("Primero haz clic en la nota donde lo quieres."); const x = ultimoSigno; x.focus(); x.setRangeText(s, x.selectionStart, x.selectionEnd, "end"); x.dispatchEvent(new Event("input")); }}, s))) : nada("Fórmulas, apuntes, lo que quieras tener a mano. Escribe la primera."), lista];
   },
@@ -121,7 +122,7 @@ const VISTAS = {
     const quedan = TOPES.fotos - doc.fotos.length, archivo = h("input", {type: "file", accept: "image/*,.heic", onchange: e => subir(e.target.files[0])});
     const zona = h("label", {className: "subir"}, archivo, icono("fondos", 40), h("strong", {}, "Agregar una foto"), h("span", {}, `Haz clic o arrástrala aquí. ${quedan === 1 ? "Cabe 1 más" : `Caben ${quedan} más`}.`));
     zona.ondragover = e => { e.preventDefault(); zona.classList.add("encima"); }; zona.ondragleave = () => zona.classList.remove("encima"); zona.ondrop = e => { e.preventDefault(); zona.classList.remove("encima"); subir(e.dataTransfer.files[0]); };
-    return [cabeza("Fondos", "El que elijas aparece al abrir Brisa. Una foto tarda más en enviarse que los demás datos, y la calculadora guarda una a la vez."),
+    return [cabeza("Fondos", "El que elijas aparece al abrir Brisa. Una foto tarda más en llegar que los demás datos, y la calculadora guarda una a la vez."),
       h("div", {className: "galeria"}, [...arte.temas, ...doc.fotos].map(t => {
         const foto = t.imagen && t, lienzo = h("canvas", {width: 320, height: 240}), listo = temas.find(x => x.nombre === t.nombre); if (listo) lienzo.getContext("2d").putImageData(new ImageData(vista(listo), 320, 240), 0, 0); const usado = doc.fondo === t.nombre;
         return h("div", {className: "fondo" + (usado ? " usado" : "")}, h("button", {type: "button", className: "mini", ariaPressed: String(usado), ariaLabel: `Usar ${t.nombre}`, onclick: () => cambiar(() => { doc.fondo = t.nombre; })}, lienzo),
@@ -132,15 +133,55 @@ const VISTAS = {
         h("div", {className: "botones"}, [["", "Foto de la colina"], ["dibujo", "Colinas dibujadas"]].map(([v, t]) => h("button", {type: "button", ariaPressed: String(doc.paisaje === v), onclick: () => cambiar(() => { doc.paisaje = v; })}, t)),
           h("label", {className: "boton" + (doc.paisaje.length > 9 ? " puesto" : "")}, doc.paisaje.length > 9 ? "Cambiar mi imagen" : "Usar una imagen mía", h("input", {type: "file", accept: "image/*,.heic", id: "paisaje", onchange: e => vestir(e.target.files[0])}))))];
   },
-  general: () => [cabeza("General", "Tu nombre, tus respaldos y un poco sobre Brisa."),
-    h("section", {className: "tarjeta"}, h("label", {}, "Tu nombre, para el saludo", entrada(doc, "nombre", "general|0|nombre", {maxLength: 30})), h("p", {className: "error", "data-errores": "general|0"})),
+  general: () => [cabeza("Ajustes", "Lo mismo que el panel de control de tu calculadora. Tu nombre y tu foto solo se cambian aquí."),
+    h("section", {className: "tarjeta cuenta"}, h("div", {className: "retrato"}, h("canvas", {id: "retrato", width: 60, height: 60, role: "img", ariaLabel: "Tu foto de perfil"})),
+      h("div", {className: "datos"}, h("label", {}, "Tu nombre", entrada(doc, "nombre", "general|0|nombre", {maxLength: 30})), h("p", {className: "error", "data-errores": "general|0"}),
+        h("div", {}, h("strong", {}, "Tu foto de perfil"), h("div", {className: "botones"},
+          h("label", {className: "boton" + (doc.perfil.startsWith("data:") ? " puesto" : "")}, doc.perfil.startsWith("data:") ? "Cambiar mi foto" : "Usar una foto mía", h("input", {type: "file", accept: "image/*,.heic", id: "perfil", onchange: e => retratar(e.target.files[0])})),
+          DIBUJOS.map(d => h("button", {type: "button", ariaPressed: String((doc.perfil || DIBUJOS[0]) === d), onclick: () => cambiar(() => { doc.perfil = d; })}, d)))))),
+    h("section", {className: "tarjeta"}, h("h2", {}, "Inicio de sesión"),
+      interruptor("inicio", "Pedir inicio de sesión al abrir Brisa", "Con tu foto, tu nombre y el mismo fondo de tu escritorio.", v => { if (!v) doc.sistema.clave = 0; }), claveDeEntrada()),
+    h("section", {className: "tarjeta"}, h("h2", {}, "Manejo"), h("div", {className: "botones", role: "group", ariaLabel: "Manejo"}, [[false, "Con las flechas"], [true, "Con un cursor"]].map(([v, t]) => h("button", {type: "button", ariaPressed: String(ajustes().cursor === v), onclick: () => ajustar(s => { s.cursor = v; })}, t))),
+      h("p", {}, "Con el cursor, las flechas mueven un puntero por la pantalla y ENTER hace clic.")),
+    h("section", {className: "tarjeta"}, h("h2", {}, "Efectos"), interruptor("animaciones", "Animaciones", "Las ventanas se abren y se cierran con movimiento."), h("h3", {}, "En el escritorio"), h("div", {className: "botones"}, efecto(0)),
+      FAMILIAS.map(f => h("div", {className: "familia", role: "group", ariaLabel: f}, h("h3", {}, f), h("div", {className: "botones"}, EFECTOS.flatMap((t, v) => t.startsWith(f + ": ") ? [efecto(v)] : [])))),
+      h("p", {}, ["El fondo se queda quieto.", "Listones de luz que cruzan la pantalla y se van con un brillo.", "Pasto que crece desde abajo, con margaritas, rocío y una catarina.", "Gotas de agua que van cayendo en el vidrio.", "Trazos de tinta que crecen desde los costados, al estilo Frutiger Metro.", "Una mata de dos tintas que crece desde los costados, con una flor y mariposas.", "Cintas de colores planos que crecen con dianas y hojas.", "Cromo que escurre por los lados, se junta abajo y se levanta en puntas.", "Cromo trenzado: las garras salen disparadas de una en una.", "Gotas de cromo que se hinchan y se funden en un marco."][ajustes().efecto], ajustes().animaciones ? "" : " Necesita las animaciones encendidas.")),
+    h("section", {className: "tarjeta"}, h("h2", {}, "Energía"), interruptor("directo", "Abrir Brisa al encender la calculadora", "Si lo quitas, la abres desde APPS."), interruptor("despierta", "Pantalla siempre encendida", "En lugar de apagarse sola, muestra el salvapantallas. Gasta más batería.")),
+    h("section", {className: "tarjeta"}, h("h2", {}, "Sonidos"), interruptor("sonidos", "Sonidos de Brisa", "Déjalos apagados si no tienes una bocina conectada a la calculadora. Solo suenan si tu Brisa los trae; la que se descarga no los trae.")),
     h("section", {className: "tarjeta"}, h("h2", {}, "Respaldo"), h("p", {}, nativo ? "Todo se guarda solo en este equipo. Un respaldo te sirve para llevarlo a otro." : "Todo se guarda solo en este navegador. Si borras sus datos, se pierde: exporta un respaldo de vez en cuando."),
       h("div", {className: "botones"}, h("button", {type: "button", onclick: async () => { try { if (await exportar(`Brisa ${hoy()}.json`, JSON.stringify(doc, null, 1))) avisar(nativo ? "Respaldo guardado." : "El navegador está descargando el respaldo."); } catch (e) { avisar(e.message || "No pude guardar el respaldo.", null, true); } }}, "Exportar respaldo"),
         h("label", {className: "boton"}, "Importar respaldo", h("input", {type: "file", accept: ".json,application/json", onchange: e => importar(e.target.files[0])})),
         h("button", {type: "button", className: "peligro", onclick: () => cambiar(deCero, "Vacié horario, tareas, pendientes y notas.")}, "Empezar de cero"))),
     h("section", {className: "tarjeta"}, h("h2", {}, "Sobre Brisa"), h("p", {}, "Brisa es un escritorio para la TI-84 Plus C Silver Edition. Lo que ves a la derecha es el programa real, corriendo en un emulador."),
-      h("p", {}, "«Enviar a la calculadora» lleva tu horario, tareas, pendientes, notas, nombre y la foto de fondo a una calculadora que ya tenga Brisa, trae las tareas que marcaste y las notas que escribiste allá, y pone el reloj en hora. El editor todavía no instala Brisa. El Chat llega en una próxima versión."))],
+      h("p", {}, "Lo que escribes se guarda solo aquí. «Guardar cambios» lo lleva a una calculadora que ya tenga Brisa, con tus fotos y tus ajustes; trae las tareas que marcaste, las notas que escribiste y los ajustes que cambiaste allá, y pone el reloj en hora. El editor todavía no instala Brisa. El Chat llega en una próxima versión."))],
 };
+// ---------------------------------------------------------------- Ajustes
+const ajustes = () => doc.sistema ?? DE_FABRICA;
+const FAMILIAS = [...new Set(EFECTOS.filter(t => t.includes(": ")).map(t => t.split(": ")[0]))];
+const efecto = v => h("button", {type: "button", ariaPressed: String(ajustes().efecto === v), onclick: () => { alEscritorio = true; ajustar(s => { s.efecto = v; if (v) s.animaciones = true; }); }}, EFECTOS[v].split(": ").at(-1));
+let alEscritorio = false;  // al elegir un efecto, la vista previa va al escritorio para que se vea
+function ajustar(fn) { cambiar(() => { doc.sistema = {...ajustes()}; fn(doc.sistema); }); }
+function interruptor(k, titulo, texto, ademas = () => {}) {
+  return h("label", {className: "ajuste"}, h("input", {type: "checkbox", id: `ajuste-${k}`, checked: ajustes()[k], onchange: e => { const v = e.target.checked; ajustar(s => { s[k] = v; ademas(v); }); $(`ajuste-${k}`)?.focus(); }}), h("span", {}, h("strong", {}, titulo), texto));
+}
+// La clave son números, para poder escribirla en la calculadora. Aquí solo queda su huella
+function claveDeEntrada() {
+  const hay = !!ajustes().clave;
+  if (!poniendoClave) return h("div", {className: "clave"}, h("p", {}, hay ? "Tu calculadora pide una clave para entrar." : "Sin clave: se entra con ENTER."),
+    h("div", {className: "botones"}, h("button", {type: "button", id: "poner-clave", onclick: () => { poniendoClave = true; dibujar(); $("clave-1").focus(); }}, hay ? "Cambiar la clave" : "Poner una clave"), hay ? h("button", {type: "button", className: "peligro", onclick: () => ajustar(s => { s.clave = 0; })}, "Quitar la clave") : null),
+    hay ? h("p", {className: "nada"}, "Si se te olvida, deja la calculadora unos minutos sin tocar en la pantalla de la clave: Brisa se cierra sola. Entonces conéctala, quita la clave aquí y guarda los cambios.") : null);
+  const campo = (id, t) => h("label", {}, t, h("input", {id, type: "password", inputMode: "numeric", maxLength: 8, autocomplete: "new-password"})), una = campo("clave-1", "Clave nueva, de 1 a 8 números"), dos = campo("clave-2", "Otra vez"), mal = h("p", {className: "error", role: "alert"});
+  return h("form", {className: "clave", noValidate: true, onsubmit: e => {
+    e.preventDefault(); const [a, b] = [una, dos].map(x => x.querySelector("input")); mal.textContent = !/^\d{1,8}$/.test(a.value) ? "Usa de 1 a 8 números." : a.value !== b.value ? "Las dos no son iguales." : "";
+    if (mal.textContent) return (a.value === b.value || !/^\d{1,8}$/.test(a.value) ? a : b).focus(); poniendoClave = false; const clave = huellaClave(a.value); ajustar(s => { s.clave = clave; s.inicio = true; }); $("poner-clave")?.focus();
+  }}, h("div", {className: "dos"}, una, dos), mal, h("div", {className: "botones"}, h("button", {className: "principal"}, "Poner la clave"), h("button", {type: "button", onclick: () => { poniendoClave = false; dibujar(); }}, "Cancelar")));
+}
+function verPerfil() { const c = $("retrato"); if (c) pintarPerfil(c, hojaPerfil ?? arte.usuarios[0][1]); }
+async function retratar(archivo) {
+  if (!archivo) return;
+  try { const imagen = await prepararPerfil(archivo); cambiar(() => { doc.perfil = imagen; }); } catch (e) { avisar(e.message, null, true); }
+}
+
 function renombrar(foto, campo) {
   const otros = [...arte.temas, ...doc.fotos.filter(f => f !== foto)].map(t => t.nombre.toLowerCase()), n = nombreFoto(campo.value, otros);
   cambiar(() => { if (doc.fondo === foto.nombre) doc.fondo = n; const t = temas.find(x => x.nombre === foto.nombre); foto.nombre = n; if (t) t.nombre = n; });
@@ -154,7 +195,7 @@ async function subir(archivo) {
   ocupado = true; avisar("Preparando la foto...");
   try {
     const imagen = await prepararFoto(archivo), nombre = nombreFoto(archivo.name.replace(/\.[^.]*$/, ""), [...arte.temas, ...doc.fotos].map(t => t.nombre.toLowerCase()));
-    temas = [...temas, await temaDeFoto({nombre, imagen}, arte)]; cambiar(() => { doc.fotos.push({nombre, imagen}); doc.fondo = nombre; }); avisar("Foto agregada. Para verla en la calculadora, presiona «Enviar a la calculadora».");
+    temas = [...temas, await temaDeFoto({nombre, imagen}, arte)]; cambiar(() => { doc.fotos.push({nombre, imagen}); doc.fondo = nombre; }); avisar("Foto agregada. Para verla en la calculadora, presiona «Guardar cambios».");
   } catch (e) { avisar(e.message, null, true); }
   ocupado = false;
 }
@@ -176,16 +217,24 @@ function dibujar() {
   const ejemplo = doc.ejemplo && !["fondos", "general"].includes(seccion) ? h("div", {className: "ejemplo"}, h("p", {}, "Estos datos son de ejemplo, para que veas cómo queda."), h("button", {type: "button", onclick: () => cambiar(deCero, "Quité los ejemplos.")}, "Empezar con lo mío")) : null;
   $("vista").replaceChildren(...[ejemplo, ...VISTAS[seccion]().flat()].filter(Boolean)); $("vista").className = seccion;
   $("materias").replaceChildren(...[...new Set([...doc.horario].map(x => limpiarTexto(x.materia)))].filter(Boolean).sort((a, b) => a.localeCompare(b, "es")).map(value => h("option", {value})));
-  marcarErrores();
+  marcarErrores(); verPerfil();
 }
-function ir(k) { seccion = k; dibujar(); $("hoja").scrollTop = 0; document.querySelector("[aria-current]")?.focus({preventScroll: true}); rearmar(true); }
+function ir(k) { seccion = k; poniendoClave = false; dibujar(); $("hoja").scrollTop = 0; document.querySelector("[aria-current]")?.focus({preventScroll: true}); rearmar(true); }
 
 // ---------------------------------------------------------------- Enviar a la calculadora
 const fotoElegida = () => doc.fotos.some(f => f.nombre === doc.fondo), notasPorEnviar = () => doc.borradas.length > 0 || revisar(doc, arte).limpio.notas.some(n => !n.casilla || n.texto !== n.copia);
+const ajustesPorEnviar = () => !!doc.sistema && Object.keys(DE_FABRICA).some(k => doc.sistema[k] !== doc.enviado?.sistema?.[k]), perfilPorEnviar = () => !!perfil && perfil.id !== doc.enviado?.perfil;
+// Si la calculadora todavía no tiene lo último que se hizo aquí. Con los datos de ejemplo no hay nada que guardar
+function pendiente() { const e = doc?.enviado; if (!doc) return false; if (!e?.cuando) return !doc.ejemplo;
+  return e.anterior ? ![porEnviar, soloDatos].includes(e.clave) : e.clave !== porEnviar || notasPorEnviar() || ajustesPorEnviar() || perfilPorEnviar();  // una Brisa anterior no lee la foto: no cuenta como pendiente
+ }
 function verEnvio() {
-  const b = $("enviar"), e = doc.enviado; b.disabled = !!enviando; b.setAttribute("aria-busy", String(!!enviando));
-  $("envio").textContent = enviando || (!e?.cuando ? "" : ![porEnviar, soloDatos].includes(e.clave) ? "Hay cambios sin enviar" : e.anterior ? "Enviado, pero tu Brisa es anterior y no lo lee" : notasPorEnviar() ? "Hay cambios sin enviar" : e.clave !== porEnviar ? "Enviado, menos tu foto" : errores.length ? "Enviado, menos lo marcado en rojo" : "Todo enviado");
+  const b = $("enviar"), e = doc.enviado, falta = pendiente(); b.disabled = !!enviando; b.setAttribute("aria-busy", String(!!enviando)); b.textContent = enviando ? "Guardando…" : "Guardar cambios";
+  const t = enviando || (falta ? e?.cuando && e.clave === soloDatos && !notasPorEnviar() && !ajustesPorEnviar() && !perfilPorEnviar() && !e.anterior ? "Guardado, menos tu foto de fondo" : "Cambios sin guardar" : !e?.cuando ? "" : e.anterior ? "Guardado, pero tu Brisa es anterior y no lo lee" : errores.length ? "Guardado, menos lo marcado en rojo" : "Todo guardado");
+  $("envio").textContent = t; $("envio").className = enviando || !t ? "" : falta ? "falta" : "listo";
 }
+// En el navegador, avisa antes de cerrar si falta pasar algo. En la app de Mac pregunta la ventana
+if (!nativo) addEventListener("beforeunload", e => { if (arte && usb.modo !== "sin" && pendiente()) e.preventDefault(); });
 async function mandar() {
   if (enviando) return; const fijo = globalThis.brisa.transporte;  // las pruebas ponen aquí una calculadora de mentira
   if (!fijo) {
@@ -197,16 +246,16 @@ async function mandar() {
   try {
     enlace = await abrirEnlace(fijo);
     await rearmar();  // por si hay un cambio de hace un instante
-    if (fotoElegida() && foto?.nombre !== doc.fondo) throw Error(`No pude preparar la foto «${doc.fondo}», así que no envié nada. Elige otro fondo.`);
-    const r = await enviar(enlace, {arte, fondo: doc.fondo, foto: fotoElegida() ? foto : null, enviado: doc.enviado, documento: () => doc, avance, reloj: () => local(Date.now()),
+    if (fotoElegida() && foto?.nombre !== doc.fondo) throw Error(`No pude preparar la foto «${doc.fondo}», así que no pasé nada a la calculadora. Elige otro fondo.`);
+    const r = await enviar(enlace, {arte, fondo: doc.fondo, foto: fotoElegida() ? foto : null, perfil, enviado: doc.enviado, documento: () => doc, avance, reloj: () => local(Date.now()),
       revisado: () => { const x = revisar(doc, arte); faltan = x.errores.length; return x.limpio; },
       poner: cambios => { for (const [i, hecha] of cambios) doc.tareas[i].hecha = hecha; }});
-    doc.enviado = r.enviado; if (r.conFoto) doc.foto = doc.fondo; anotar(); const n = r.notas; if (r.traidas || n.traidas || n.quitadas.length) { await rearmar(); if (["tareas", "notas"].includes(seccion)) dibujar(); }
-    const que = r.anterior ? `Los datos llegaron, pero la última Brisa que abriste en la calculadora es anterior y no los lee${fotoElegida() ? "; por eso no envié la foto" : ""}. Si ya instalaste la nueva, ábrela una vez y vuelve a enviar.`
-      : r.fallo ? `Tus datos llegaron, pero la foto no: ${r.fallo}. Después vuelve a enviar.`
-      : `${r.conFoto ? "Tus datos y tu foto" : "Tus datos"} ya están en la calculadora. ${r.sinRecuerdo ? "No pude saber qué versión de Brisa tiene: si al abrirla no los ves, es una anterior." : "Los verás al abrir Brisa."}`;
+    doc.enviado = r.enviado; if (r.conFoto) doc.foto = doc.fondo; anotar(); const n = r.notas; if (r.traidas || n.traidas || n.quitadas.length || r.trajo) { await rearmar(); if (["tareas", "notas", "general"].includes(seccion)) dibujar(); }
+    const que = r.anterior ? `Los datos llegaron, pero la última Brisa que abriste en la calculadora es anterior y no los lee${fotoElegida() ? "; por eso no envié la foto" : ""}. Si ya instalaste la nueva, ábrela una vez y vuelve a guardar.`
+      : r.fallo ? `Tus datos llegaron, pero la foto de fondo no: ${r.fallo}. Después vuelve a guardar.`
+      : `${r.conFoto ? "Tus datos y tu foto" : "Tus datos"} ya están guardados en la calculadora. ${r.sinRecuerdo ? "No pude saber qué versión de Brisa tiene: si al abrirla no los ves, es una anterior." : "Los verás al abrir Brisa."}`;
     avisar([que, r.traidas ? `Traje ${r.traidas === 1 ? "1 tarea" : `${r.traidas} tareas`} que cambiaste allá.` : "", n.traidas ? `Traje ${n.traidas === 1 ? "1 nota" : `${n.traidas} notas`} que escribiste allá.` : "",
-      n.quitadas.length ? `Quité ${n.quitadas.length === 1 ? "1 nota" : `${n.quitadas.length} notas`} que borraste allá.` : "", r.falloNotas ? `Faltaron notas por enviar: ${r.falloNotas}. Vuelve a enviar.` : "", n.sinLugar ? `En la calculadora caben ${TOPES.notas} notas: ${n.sinLugar === 1 ? "1 se quedó" : `${n.sinLugar} se quedaron`} aquí.` : "", faltan ? "Lo marcado en rojo no se envió." : "", r.hora ? "" : "No pude confirmar que el reloj quedó en hora."].filter(Boolean).join(" "), n.quitadas.length ? () => { cambiar(() => doc.notas.push(...n.quitadas.map(texto => ({texto})))); } : null, r.anterior || !!r.fallo || !!r.falloNotas);
+      n.quitadas.length ? `Quité ${n.quitadas.length === 1 ? "1 nota" : `${n.quitadas.length} notas`} que borraste allá.` : "", r.falloNotas ? `Faltaron notas por guardar: ${r.falloNotas}. Vuelve a guardar.` : "", r.trajo ? "Traje los ajustes que cambiaste allá." : "", r.falloAjustes ? `Tus ajustes no llegaron: ${r.falloAjustes}. Vuelve a guardar.` : "", r.falloPerfil ? `Tu foto de perfil no llegó: ${r.falloPerfil}. Vuelve a guardar.` : "", n.sinLugar ? `En la calculadora caben ${TOPES.notas} notas: ${n.sinLugar === 1 ? "1 se quedó" : `${n.sinLugar} se quedaron`} aquí.` : "", faltan ? "Lo marcado en rojo no se guardó allá." : "", r.hora ? "" : "No pude confirmar que el reloj quedó en hora."].filter(Boolean).join(" "), n.quitadas.length ? () => { cambiar(() => doc.notas.push(...n.quitadas.map(texto => ({texto})))); } : null, r.anterior || !!(r.fallo || r.falloNotas || r.falloAjustes || r.falloPerfil)); return !(r.anterior || r.fallo || r.falloNotas || r.falloAjustes || r.falloPerfil);
   } catch (e) { console.error(e); avisar(explicar(e), null, true); }
   finally { await enlace?.cerrar().catch(() => {}); avance(""); }
 }
@@ -215,7 +264,7 @@ function verCalculadora() {
   const {modo, conectada: c} = usb, caja = $("calculadora"), buena = c && compatible(c.nombre);
   caja.className = "calculadora" + (buena ? " si" : c ? " otra" : "");
   caja.replaceChildren(h("i", {ariaHidden: "true"}), h("div", {}, h("strong", {}, c ? c.nombre : modo === "sin" ? "Calculadora" : "Sin calculadora"),
-    h("span", {}, buena ? "Conectada" : c ? "Conectada. Brisa está hecha para la TI-84 Plus C Silver Edition." : modo === "app" ? "Conéctala y enciéndela. Si tiene Brisa abierta, sal con CLEAR." : modo === "web" ? "Conéctala por USB y búscala" : "Este navegador no puede buscarla. Usa la app de Mac, Chrome o Edge."),
+    h("span", {}, buena ? "Conectada" : c ? "Conectada. Brisa está hecha para la TI-84 Plus C Silver Edition." : modo === "app" ? "Conéctala y enciéndela. Si tiene Brisa abierta, sal desde su menú." : modo === "web" ? "Conéctala por USB y búscala" : "Este navegador no puede buscarla. Usa la app de Mac, Chrome o Edge."),
     !c && conectar ? h("button", {type: "button", onclick: () => conectar().catch(() => avisar("El navegador no pudo buscarla.", null, true))}, "Buscar") : null));
 }
 
@@ -238,13 +287,18 @@ async function empezar() {
       let n = cual && (doc.notas.includes(cual) ? cual : doc.notas.find(x => limpiarNota(x.texto) === antes)); if (texto === null) { if (n) borrarNota(n); n = null; } else if (n) n.texto = texto; else doc.notas.push(n = {texto});
       doc.ejemplo = false; armado = claveVista(revisar(doc, arte).limpio); alDia(); anotar(); if (seccion === "notas") dibujar(); return n; },
     estado: t => { $("estado").textContent = t; },
+    sistema: v => { doc.sistema = v; armado = claveVista(revisar(doc, arte).limpio); alDia(); anotar(); if (seccion === "general" && !poniendoClave) dibujar(); },
     recuerdo: m => { doc.recuerdo = m; const t = m[6] === arte.temas.length ? foto?.nombre : arte.temas[m[6]]?.nombre; if (t && t !== doc.fondo) { doc.fondo = t; alDia(); if (seccion === "fondos") dibujar(); } anotar(); },
     tareas: m => { m.forEach((hecha, k) => { const t = doc.tareas[orden[k]]; if (t) t.hecha = hecha; }); alDia(); anotar(); if (seccion === "tareas") dibujar(); }});
-  const bajar = e => { if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && pantalla.escribiendo()) { e.preventDefault(); pantalla.letra(e.key); } else if (e.key in TECLAS && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); if (!e.repeat) pantalla.bajar(e.key); } };
-  $("pantalla").addEventListener("keydown", bajar); $("pantalla").addEventListener("keyup", e => { if (e.key in TECLAS) pantalla.subir(e.key); }); $("pantalla").addEventListener("blur", () => Object.keys(TECLAS).forEach(k => pantalla.subir(k)));
+  const pulsados = new Map(), bajar = e => { if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && pantalla.escribiendo()) { e.preventDefault(); pantalla.letra(e.key); } else if (!e.metaKey && !e.ctrlKey && !e.altKey && pantalla.numero(e.key) !== undefined) { e.preventDefault(); if (!e.repeat) { pulsados.set(e.key, pantalla.numero(e.key)); pantalla.bajar(pulsados.get(e.key)); } } else if (e.key in TECLAS && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); if (!e.repeat) pantalla.bajar(e.key); } };
+  $("pantalla").addEventListener("keydown", bajar); $("pantalla").addEventListener("keyup", e => { if (pulsados.has(e.key)) { pantalla.subir(pulsados.get(e.key)); pulsados.delete(e.key); } else if (e.key in TECLAS) pantalla.subir(e.key); }); $("pantalla").addEventListener("blur", () => { [...pulsados.values(), ...Object.keys(TECLAS)].forEach(k => pantalla.subir(k)); pulsados.clear(); });
   for (const [t, k, clase, l] of [["▲", "ArrowUp", "ar", "Arriba"], ["◀", "ArrowLeft", "iz", "Izquierda"], ["▶", "ArrowRight", "de", "Derecha"], ["▼", "ArrowDown", "ab", "Abajo"], ["apps", "m", "ap", "APPS, abre el menú"], ["clear", "Escape", "cl", "CLEAR, volver"], ["enter", "Enter", "en", "ENTER, abrir"], ["del", "Delete", "dl", "DEL, borrar"], ["on", ON, "on", "ON, apagar o encender"],
     ["f1", "F1", "f1", "F1, menú"], ["f2", "F2", "f2", "F2, archivos"], ["f3", "F3", "f3", "F3, horario"], ["f4", "F4", "f4", "F4, tareas"], ["f5", "F5", "f5", "F5, notas"]])
-    $("teclas").append(h("button", {type: "button", className: clase, ariaLabel: l, onclick: e => { if (e.detail) $("pantalla").focus({preventScroll: true}); pantalla.bajar(k); pantalla.subir(k); }}, t));
+    $("teclas").append(h("button", {type: "button", className: clase, ariaLabel: l, onpointerdown: e => { if (e.button) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); $("pantalla").focus({preventScroll: true}); pantalla.bajar(k); }, onpointerup: () => pantalla.subir(k), onpointercancel: () => pantalla.subir(k),
+      onclick: e => { if (!e.detail) { pantalla.bajar(k); pantalla.subir(k); } }}, t));
+  // Con el cursor encendido, el ratón lo lleva
+  const lugar = e => { const c = $("pantalla"), r = c.getBoundingClientRect(); return [(e.clientX - r.left - c.clientLeft) * 320 / c.clientWidth, (e.clientY - r.top - c.clientTop) * 240 / c.clientHeight]; };
+  $("pantalla").addEventListener("pointermove", e => { $("pantalla").style.cursor = pantalla.raton(...lugar(e)) ? "none" : ""; }); $("pantalla").addEventListener("pointerdown", e => { if (!e.button) pantalla.raton(...lugar(e), true); });
   $("cuando").onchange = e => { if (e.target.value) { pantalla.hora(+new Date(e.target.value)); rearmar(true); } }; $("ahora").onclick = () => { $("cuando").value = ""; pantalla.hora(null); rearmar(true); };
   addEventListener("dragover", e => e.preventDefault()); addEventListener("drop", e => e.preventDefault());
   dibujar(); await rearmar(); if (seccion === "fondos") dibujar();

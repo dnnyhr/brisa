@@ -1,5 +1,5 @@
 // Prepara una foto: la recorta a la forma de la pantalla y la guarda pequeña. Al redibujarla se pierden los datos de la cámara (lugar, fecha).
-import {fondoDeFoto} from "../nucleo/fondos.js";
+import {fondoDeFoto, fotoDeUsuario} from "../nucleo/fondos.js";
 const listos = new Map();
 async function abrir(url) { const i = new Image(); i.src = url; try { await i.decode(); } catch { throw Error("No pude leer esa imagen. Prueba con una foto JPG o PNG."); } return i; }
 function encajar(origen, w, h, W, H) {
@@ -15,6 +15,28 @@ export async function prepararFoto(archivo) {
   if (archivo.size > 80 * 1024 * 1024) throw Error("Esa foto es demasiado grande.");
   const url = URL.createObjectURL(archivo);
   try { const i = await abrir(url); return encajar(i, i.naturalWidth, i.naturalHeight, 640, 480).toDataURL("image/jpeg", .9); } finally { URL.revokeObjectURL(url); }
+}
+// La foto de usuario: el cuadrado del centro. Brisa la usa a 60 por 60
+export async function prepararPerfil(archivo) {
+  if (archivo.size > 80 * 1024 * 1024) throw Error("Esa foto es demasiado grande.");
+  const url = URL.createObjectURL(archivo);
+  try { const i = await abrir(url); return encajar(i, i.naturalWidth, i.naturalHeight, 240, 240).toDataURL("image/jpeg", .9); } finally { URL.revokeObjectURL(url); }
+}
+// Lo que se elige, listo para la calculadora: sus colores (512) y sus puntos. null si no se ha elegido nada
+export async function hojaDePerfil(perfil, arte) {
+  if (!perfil) return null; if (!perfil.startsWith("data:")) return arte.usuarios.find(([n]) => n === perfil)[1];
+  const clave = "perfil" + perfil; if (!listos.has(clave)) {
+    const i = await abrir(perfil), d = encajar(i, i.naturalWidth, i.naturalHeight, 60, 60).getContext("2d").getImageData(0, 0, 60, 60).data, rgb = new Uint8Array(10800);
+    for (let k = 0; k < 3600; k++) { rgb[k * 3] = d[k * 4]; rgb[k * 3 + 1] = d[k * 4 + 1]; rgb[k * 3 + 2] = d[k * 4 + 2]; }
+    listos.set(clave, fotoDeUsuario(rgb));
+  }
+  return listos.get(clave);
+}
+// Cómo se verá en la calculadora
+export function pintarPerfil(lienzo, hoja) {
+  const cx = lienzo.getContext("2d"), img = cx.createImageData(60, 60);
+  for (let i = 0; i < 3600; i++) { const k = hoja[512 + i], v = hoja[k] << 8 | hoja[256 + k]; img.data.set([(v >> 11) * 255 / 31, (v >> 5 & 63) * 255 / 63, (v & 31) * 255 / 31, 255], i * 4); }
+  cx.putImageData(img, 0, 0);
 }
 // Imagen para el fondo del editor: se achica si hace falta, sin recortarla
 export async function prepararPaisaje(archivo) {

@@ -49,7 +49,7 @@ final class Archivos: NSObject, WKURLSchemeHandler {
     func webView(_ v: WKWebView, stop tarea: WKURLSchemeTask) {}
 }
 
-final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, WKNavigationDelegate, WKUIDelegate {
+final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
     private var ventana: NSWindow!, web: WKWebView!, vigia: Vigia!, almacen: Almacen!
     private var ultima: String?, cerrando = false
     private let enlace = EnlaceUSB(), cola = DispatchQueue(label: "usb")  // una cosa a la vez, sin trabar la ventana
@@ -66,7 +66,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
         web.navigationDelegate = self; web.uiDelegate = self; web.allowsMagnification = false
 
         ventana = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1320, height: 840), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        ventana.title = "Brisa"; ventana.minSize = NSSize(width: 960, height: 620); ventana.contentView = web; ventana.isReleasedWhenClosed = false
+        ventana.title = "Brisa"; ventana.minSize = NSSize(width: 960, height: 620); ventana.contentView = web; ventana.isReleasedWhenClosed = false; ventana.delegate = self
         ventana.appearance = NSAppearance(named: .aqua)
         ventana.center(); ventana.setFrameAutosaveName("Brisa"); ventana.makeKeyAndOrderFront(nil)
         web.load(URLRequest(url: URL(string: "brisa://app/")!))
@@ -76,6 +76,8 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
         NSApp.activate(ignoringOtherApps: true)
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
+    // Cerrar la ventana es salir: así la pregunta sale con la ventana todavía a la vista
+    func windowShouldClose(_ v: NSWindow) -> Bool { NSApp.terminate(nil); return false }
 
     // Antes de cerrar espera a que el editor termine de guardar (como mucho 3 segundos)
     func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
@@ -89,13 +91,38 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
                 a.addButton(withTitle: "Volver"); a.addButton(withTitle: "Cerrar de todos modos")
                 if a.runModal() == .alertFirstButtonReturn { self.cerrando = false; self.ventana.makeKeyAndOrderFront(nil); return s.reply(toApplicationShouldTerminate: false) }
             }
-            s.reply(toApplicationShouldTerminate: true)
+            self.preguntar(s)
         }
         web.callAsyncJavaScript("return globalThis.brisa ? (await brisa.guardarYa()) !== false : true", arguments: [:], in: nil, in: .page) { r in
             if case .success(let v) = r { fin((v as? Bool) ?? true) } else { fin(false) }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { fin(false) }
         return .terminateLater
+    }
+
+    // Lo escrito ya está a salvo en esta Mac; falta saber si también llegó a la calculadora
+    private func preguntar(_ s: NSApplication) {
+        let seguir = { (salir: Bool) in if !salir { self.cerrando = false; self.ventana.makeKeyAndOrderFront(nil) }; s.reply(toApplicationShouldTerminate: salir) }
+        web.callAsyncJavaScript("return globalThis.brisa?.pendiente?.() === true", arguments: [:], in: nil, in: .page) { r in
+            guard case .success(let v) = r, v as? Bool == true else { return seguir(true) }
+            switch self.respuesta() {
+            case .alertFirstButtonReturn:  // si algo falla, el editor dice qué pasó y Brisa sigue abierta
+                self.web.callAsyncJavaScript("return (await brisa.mandar()) === true && (await brisa.guardarYa()) !== false", arguments: [:], in: nil, in: .page) { r in
+                    if case .success(let v) = r { seguir(v as? Bool == true) } else { seguir(false) }
+                }
+            case .alertSecondButtonReturn: seguir(false)
+            default: seguir(true)
+            }
+        }
+    }
+    private func respuesta() -> NSApplication.ModalResponse {
+        #if PRUEBA
+        print("PREGUNTA al salir"); return entorno["BRISA_SALIR"] == "guardar" ? .alertFirstButtonReturn : entorno["BRISA_SALIR"] == "cancelar" ? .alertSecondButtonReturn : .alertThirdButtonReturn
+        #else
+        let a = NSAlert(); a.messageText = "Tienes cambios sin guardar en la calculadora."; a.informativeText = "En esta Mac quedan guardados, pero tu calculadora todavía no los tiene. Para pasarlos, conéctala y enciéndela."
+        a.addButton(withTitle: "Guardar cambios"); a.addButton(withTitle: "Cancelar"); a.addButton(withTitle: "Salir sin guardar")
+        return a.runModal()
+        #endif
     }
 
     private func revisarCalculadora() {

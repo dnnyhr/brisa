@@ -5,42 +5,59 @@
 <p align="center"><img src="docs/editor.png" alt="El editor de Brisa con una semana de clases y, a la derecha, la calculadora mostrando el mismo horario"></p>
 
 > [!IMPORTANT]
-> **Brisa ya corre en una TI-84 Plus C Silver Edition real.** El editor todavía no la instala: el archivo para la calculadora está en [Releases](https://github.com/dnnyhr/brisa/releases/latest), y abajo se explica [cómo ponerlo](#instalar-en-la-calculadora). Después, el botón «Enviar a la calculadora» le lleva tus datos.
+> **Brisa ya corre en una TI-84 Plus C Silver Edition real.** El editor todavía no la instala: el archivo para la calculadora está en [Releases](https://github.com/dnnyhr/brisa/releases/latest), y abajo se explica [cómo ponerlo](#instalar-en-la-calculadora). Después, el botón «Guardar cambios» le lleva tus datos.
 >
 > La 1.4.2 ya se probó ahí: las ventanas abren y cierran limpias con las teclas de la barra, cada toque escribe una sola letra, las notas se guardan y al encenderla vuelve directo a Brisa. Lo que todavía falta comprobar está en [docs/calculadora.md](docs/calculadora.md).
 >
-> Este código ya es la 1.7.0: Pomodoro, salvapantallas en horario de clase y la opción de dejarla siempre encendida. Se probó en el emulador y falta instalarla; en la calculadora está la 1.6.0. En Releases sigue la 1.4.2.
+> Este código ya es la 1.8.0: inicio de sesión con foto y clave, cursor, panel de control, calculadora, papelera y nueve efectos para el escritorio. Solo se ha probado en el emulador; en la calculadora está la 1.7.0. En Releases sigue la 1.4.2.
 
 ## Qué hace
 
 | | |
 |---|---|
 | ![Escritorio](docs/escritorio.png) | **Escritorio.** Reloj con segundero, tu clase de ahora con los minutos que le quedan, o la próxima, y lo que tienes pendiente con los días que faltan. |
+| ![Inicio de sesión](docs/inicio.png) | **Inicio de sesión.** Tu foto, tu nombre y el mismo fondo de tu escritorio. Puede pedir una clave de hasta 8 números, y se puede quitar. La foto se cambia desde el editor. |
 | ![Horario](docs/horario.png) | **Horario.** Abre en el día de hoy y recorre la semana. |
 | ![Tareas](docs/tareas.png) | **Tareas.** ENTER las marca como hechas, y el editor se entera. |
 | ![Pendientes](docs/pendientes.png) | **Pendientes.** Pruebas, expos, trabajos, eventos o el tipo que escribas, con su descripción y los días que faltan. |
 | ![Una nota abierta](docs/nota.png) | **Notas.** Se escriben en la calculadora o en el editor, con acentos y signos como √, ∫, π y ². |
-| ![Archivos](docs/archivos.png) | **Archivos.** Abre y borra tus notas, y muestra lo que ocupa cada una. |
+| ![Archivos](docs/archivos.png) | **Archivos.** Abre tus notas y muestra lo que ocupa cada una. Lo que borras va a la Papelera, y de ahí se puede recuperar. |
 | ![Calendario](docs/calendario.png) | **Calendario.** Se abre con ENTER sobre el reloj, y subraya los días con algo pendiente. |
+| ![Calculadora](docs/calculadora.png) | **Calculadora.** Está en Apps: cuentas, gráficas y conversiones sin salir de Brisa. |
 | ![Pomodoro](docs/pomodoro.png) | **Pomodoro.** Está en Apps. La burbuja se vacía mientras trabajas, y sigue contando aunque abras otra cosa o la apagues. |
 | ![Salvapantallas](docs/salvapantallas.png) | **Salvapantallas.** Sale a los dos minutos sin teclas, entre tu primera y tu última clase del día o con un Pomodoro andando. Fuera de eso, la calculadora se duerme a los cinco minutos. |
+| ![Panel de control](docs/ajustes.png) | **Ajustes.** Un panel de control: pantalla, cursor, cuenta, efectos, energía y equipo. |
 | ![Menú](docs/menu.png) | **Menú.** Todo lo demás, con F1 o APPS. |
 | ![Noche](docs/fondo1.png) | **Fondos.** Paisaje, Noche y una foto tuya. El editor guarda hasta tres para que las cambies. |
+
+### Efectos
+
+El escritorio puede tener un dibujo que crece poco a poco, por detrás de los iconos y de los widgets. Al presionar una tecla se detiene, para no hacerte esperar. Se elige en Ajustes, en Efectos, o desde el editor.
+
+| Aero | Metro | Sigilo |
+|---|---|---|
+| ![Pradera](docs/aero.png) | ![Mata](docs/metro.png) | ![Espinas](docs/sigilo.png) |
+| Aurora, Pradera y Gotas | Caligrafía, Mata y Cintas | Cromo líquido, Espinas y Esquinas |
+
+### Con flechas o con cursor
 
 La barra de abajo se maneja con las teclas de arriba, en el mismo orden: F1 Menú, F2 Archivos, F3 Horario, F4 Tareas y F5 Notas. A la derecha están la hora, la fecha y la batería.
 
 Si la apagas con ON desde Brisa, al encenderla vuelve directo a Brisa. Se puede quitar en Ajustes. Si la apagas desde el sistema de Texas Instruments, enciende ahí, como siempre.
 
-También tiene la app Hoy, que resume tu día, y Ajustes, para el fondo, las burbujas, las animaciones, el encendido y dejarla siempre encendida, que gasta más batería.
+En Ajustes puedes encender un cursor: las flechas lo mueven y ENTER hace clic. CLEAR cierra ventanas, pero no sale de Brisa: para eso está «Salir a la calculadora», en el Menú.
 
-**Apps** es una carpeta con el Pomodoro y las otras aplicaciones de la calculadora, como PacMan o Solitario. Brisa las abre y, al salir de ellas, debería volver. Eso solo se ha probado en el emulador, que imita las llamadas al sistema: falta verlo en la calculadora.
+También tiene la app Hoy, que resume tu día.
+
+**Apps** es una carpeta con la Calculadora, el Pomodoro y las otras aplicaciones de la calculadora, como PacMan o Solitario. Brisa las abre y, al salir de ellas, debería volver. Eso solo se ha probado en el emulador, que imita las llamadas al sistema: falta verlo en la calculadora.
 
 ## El editor
 
 - La calculadora de la derecha corre el programa real: lo que cambias se ve ahí al momento, y puedes usarla con sus teclas.
 - Todo se guarda solo. Lo que quitas se puede deshacer.
 - Si algo no cabe o le falta un dato, lo marca y te dice por qué.
-- Reconoce la calculadora cuando la conectas por USB y la enciendes. **Enviar a la calculadora** le lleva tus datos, tus notas y tu foto de fondo, trae las tareas que marcaste y las notas que escribiste allá, y pone el reloj en hora.
+- Reconoce la calculadora cuando la conectas por USB y la enciendes. **Guardar cambios** le lleva tus datos, tus notas, tus fotos y tus ajustes, trae las tareas que marcaste, las notas que escribiste y los ajustes que cambiaste allá, y pone el reloj en hora.
+- Si falta pasar algo, dice «Cambios sin guardar», y la app de Mac pregunta antes de salir.
 - No usa internet ni pide cuentas. Tus datos y tus fotos se quedan en tu equipo.
 
 ## Instalar en Mac
@@ -63,12 +80,12 @@ Tus datos quedan en `~/Library/Application Support/Brisa`. Para desinstalar, bor
 
 ## Instalar en la calculadora
 
-Es solo para la **TI-84 Plus C Silver Edition**. Se ha usado en una, con el sistema 4.2. Ocupa unos 393 KB del archivo.
+Es solo para la **TI-84 Plus C Silver Edition**. Se ha usado en una, con el sistema 4.2. La 1.4.2 ocupa unos 393 KB del archivo; la 1.8.0, unos 623 KB.
 
 1. Haz un respaldo de lo que no quieras perder.
 2. Descarga `Brisa-1.4.2.8xk` de [Releases](https://github.com/dnnyhr/brisa/releases/latest).
 3. Envíalo por USB con [TI Connect CE](https://education.ti.com/en/customer-support/knowledge-base/ti-83-84-plus-family/product-usage/37036), el programa de Texas Instruments, que es compatible con este modelo. Este paso no se ha probado: la calculadora de las pruebas recibió Brisa con una herramienta propia.
-4. Abre Brisa con la tecla APPS. Sal una vez con CLEAR, para que el editor reconozca la versión, y usa «Enviar a la calculadora».
+4. Abre Brisa con la tecla APPS. Sal una vez, para que el editor reconozca la versión: con CLEAR en la 1.4.2, y desde el Menú a partir de la 1.8. Luego usa el botón del editor («Enviar a la calculadora» en la 1.4.2).
 
 Trae un horario de ejemplo, que desaparece cuando envías el tuyo. Para quitar Brisa, bórrala en la calculadora desde la administración de memoria (2ND y MEM), en Apps.
 
@@ -103,7 +120,7 @@ Los detalles están en [docs/como-funciona.md](docs/como-funciona.md) y la ident
 npm test
 ```
 
-Usa Brisa tecla por tecla en el emulador y compara cada texto con lo que debería decir en 76 fechas distintas. También revisa que las animaciones no dejen rastro, las reglas del editor y el envío, contra una calculadora simulada, y usa teclas que rebotan como las de verdad. Tarda varios minutos.
+Usa Brisa tecla por tecla en el emulador y compara cada texto con lo que debería decir en 79 fechas distintas. También revisa que las animaciones no dejen rastro, las reglas del editor y el envío, contra una calculadora simulada, y usa teclas que rebotan como las de verdad. Tarda varios minutos.
 
 ```bash
 pruebas/app.sh

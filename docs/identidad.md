@@ -33,4 +33,6 @@ Están en `web/marca` y salen todos de `arte/marca.py`. Los iconos se dibujan en
 - El brillo va arriba y se corta con un borde neto. La luz que atraviesa sale por abajo.
 - El vidrio va sobre imagen, nunca sobre un color plano.
 - El texto largo va sobre papel claro, no sobre vidrio.
-- Las burbujas tienen borde fino y dos reflejos opuestos. Pocas.
+- El agua son gotas con borde fino y dos reflejos opuestos.
+- Los efectos del escritorio van por detrás de todo y no tapan nada que se lea.
+- Metro es plano y de dos o tres tintas, sin brillos. Sigilo es cromo: metal oscuro y claro, orgánico, nunca una sola tinta.

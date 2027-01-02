@@ -1,5 +1,5 @@
 // Lleva a la calculadora lo que se escribió en el editor, y trae de vuelta las tareas que se marcaron y las notas que se escribieron allá.
-import {empacar, empacarNota, leerNota, claveDe, CASILLAS, ENVIADO, NOTA_ENVIADA, RECUERDO, MARCA_RECUERDO, LARGO_RECUERDO, PRIMERA_MARCA, ramNecesaria} from "../nucleo/armar.js";
+import {PERFIL, SISTEMA, DE_FABRICA, EFECTOS, empacarSistema, leerSistema, empacar, empacarNota, leerNota, claveDe, CASILLAS, ENVIADO, NOTA_ENVIADA, RECUERDO, MARCA_RECUERDO, LARGO_RECUERDO, PRIMERA_MARCA, ramNecesaria} from "../nucleo/armar.js";
 import {limpiarNota} from "../nucleo/datos.js";
 import {APP, APPVAR, ErrorCalculadora, P} from "./usb.js";
 
@@ -38,12 +38,18 @@ export function igualarNotas(doc, limpias, alla, sabe) {
   for (const n of doc.notas) { const texto = buenas.get(n); if (texto === undefined || n.casilla && texto === n.copia) continue; const casilla = n.casilla ?? libres.shift(); if (casilla) r.poner.push({nota: n, casilla, texto}); else r.sinLugar++; }
   return r;
 }
+// Los ajustes cambian en los dos lados. Lo que no se tocó aquí desde el último envío queda como esté allá; si se tocó, manda lo de aquí
+export function juntarAjustes(aqui, alla, base) {
+  const b = base ?? DE_FABRICA; return Object.fromEntries(Object.keys(DE_FABRICA).map(k => [k, alla && aqui[k] === b[k] ? alla[k] : aqui[k]]));
+}
+// Antes de la 1.8 los ajustes iban en lo que recuerda la calculadora
+const ajustesViejos = r => r?.length === LARGO_RECUERDO && (r[0] | r[1] << 8) === MARCA_RECUERDO ? {...DE_FABRICA, efecto: Math.min(EFECTOS.length - 1, r[7]), animaciones: !!r[8], directo: !!r[9]} : null;
 const iguales = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 
-export const explicar = e => e.message === "tiempo" ? "La calculadora no contesta. Si tiene Brisa u otro programa abierto, sal con CLEAR. Si sigue igual, apágala y enciéndela." : e.message || "No pude enviar los datos.";
+export const explicar = e => e.message === "tiempo" ? "La calculadora no contesta. Si tiene Brisa u otro programa abierto, sal desde su menú. Si sigue igual, apágala y enciéndela." : e.message || "No pude enviar los datos.";
 
 // enlace: ya abierto. revisado(): lo que está bien escrito ahora. poner(cambios): aplica marcas al editor. Devuelve qué pasó.
-export async function enviar(enlace, {arte, fondo, foto, enviado, documento, revisado, poner, reloj, avance = () => {}}) {
+export async function enviar(enlace, {arte, fondo, foto, perfil, enviado, documento, revisado, poner, reloj, avance = () => {}}) {
   avance("Leyendo la calculadora…"); const lista = await enlace.variables(), hay = n => lista.find(v => v.tipo === APPVAR && v.nombre === n);
   const app = lista.some(v => v.tipo === APP && v.nombre === "Brisa"); let recuerdo = null;
   const anterior = !hay(RECUERDO) && !!hay(RECUERDO_ANTERIOR); if (hay(RECUERDO) || anterior) recuerdo = await enlace.leerVariable(anterior ? RECUERDO_ANTERIOR : RECUERDO);
@@ -56,14 +62,27 @@ export async function enviar(enlace, {arte, fondo, foto, enviado, documento, rev
     notas = igualarNotas(documento(), revisado().notas, alla, !!hay(ENVIADO) && !!enviado && identidad(recuerdo).id === enviado.id);
   }
   const {bloque, idTareas} = empacar(limpio, {arte, fondo}), viejo = hay(ENVIADO), libre = (await enlace.parametros(P.RAM))[P.RAM] + (viejo && !viejo.archivada ? viejo.bytes : 0), falta = ramNecesaria(bloque.length) - libre;
-  if (falta > 0) throw Error(`A la calculadora le faltan ${falta} bytes de RAM libre. Borra algún programa o archívalo, y vuelve a enviar.`);
+  if (falta > 0) throw Error(`A la calculadora le faltan ${falta} bytes de RAM libre. Borra algún programa o archívalo, y vuelve a guardar.`);
   avance("Enviando…"); await enlace.escribirVariable(ENVIADO, bloque);
-  avance("Comprobando…"); const vuelta = await enlace.leerVariable(ENVIADO); if (!iguales(vuelta, bloque)) throw Error("Los datos no llegaron completos. Vuelve a enviar.");
+  avance("Comprobando…"); const vuelta = await enlace.leerVariable(ENVIADO); if (!iguales(vuelta, bloque)) throw Error("Los datos no llegaron completos. Vuelve a guardar.");
   let hora = false; try { await enlace.ponerReloj(reloj()); const v = (await enlace.parametros(P.RELOJ))[P.RELOJ]; hora = v !== null && Math.abs(v - reloj()) <= 5; } catch (e) { if (!(e instanceof ErrorCalculadora)) throw e; }
   if (notas.borrar.length || notas.poner.length) try { await enviarNotas(enlace, notas, documento(), arte, avance); } catch (e) { falloNotas = porque(e); }
-  // La foto va de última: si falla, los datos ya llegaron y así queda anotado. Una Brisa anterior no la leería.
+  let ajustes = null, trajo = false, falloAjustes = ""; if (!anterior) try {
+    const d = documento(), puesto = hay(SISTEMA) ? await enlace.leerVariable(SISTEMA) : null, alla = puesto ? leerSistema(puesto) : ajustesViejos(recuerdo), aqui = d.sistema ?? DE_FABRICA; ajustes = juntarAjustes(aqui, alla, enviado?.sistema);
+    const datos = empacarSistema(ajustes); if (!puesto || !iguales(puesto, datos)) { await enlace.escribirVariable(SISTEMA, datos); if (!iguales(await enlace.leerVariable(SISTEMA), datos)) throw Error("no llegaron completos"); }
+    trajo = Object.keys(ajustes).some(k => ajustes[k] !== aqui[k]); d.sistema = {...ajustes};
+  } catch (e) { ajustes = null; falloAjustes = porque(e); }
+  // La foto de usuario solo se pone desde aquí
+  let conPerfil = false, falloPerfil = ""; if (perfil && !anterior) try {
+    const v = hay(PERFIL); if (!v?.archivada || !iguales(await enlace.leerVariable(PERFIL), perfil.datos)) {
+      avance("Enviando tu foto de perfil…"); const tope = enlace.tope; enlace.tope = 30000;
+      try { await enlace.escribirVariable(PERFIL, perfil.datos, true); if (!iguales(await enlace.leerVariable(PERFIL), perfil.datos)) throw Error("no llegó completa"); } finally { enlace.tope = tope; }
+    }
+    conPerfil = true;
+  } catch (e) { falloPerfil = porque(e); }
+  // La foto de fondo va de última: si falla, los datos ya llegaron y así queda anotado. Una Brisa anterior no la leería.
   let conFoto = false, fallo = ""; if (foto && !anterior) try { await enviarFoto(enlace, foto, lista, avance); conFoto = true; } catch (e) { fallo = porque(e); }
-  return {anterior, notas, falloNotas, conFoto, fallo, sinRecuerdo: !recuerdo, traidas: cambios.length, hora, bytes: bloque.length, enviado: {anterior, clave: claveDe(bloque, conFoto && foto), cuando: Date.now(), id: idTareas, tareas: limpio.tareas.map(t => [t.texto, t.fecha, t.hecha])}};
+  return {anterior, notas, falloNotas, trajo, falloAjustes, conPerfil, falloPerfil, conFoto, fallo, sinRecuerdo: !recuerdo, traidas: cambios.length, hora, bytes: bloque.length, enviado: {anterior, clave: claveDe(bloque, conFoto && foto), cuando: Date.now(), sistema: ajustes ?? enviado?.sistema ?? null, perfil: conPerfil ? perfil.id : enviado?.perfil ?? 0, id: idTareas, tareas: limpio.tareas.map(t => [t.texto, t.fecha, t.hecha])}};
 }
 
 const porque = e => e.message === "tiempo" ? "la calculadora dejó de contestar. Mira si su pantalla te pregunta algo" : e.message.replace(/\.$/, "");
@@ -89,7 +108,7 @@ async function enviarFoto(enlace, {trozos}, lista, avance) {
   const tope = enlace.tope; enlace.tope = 30000;  // archivar tarda
   if (buscar(lista, ficha.nombre)) await enlace.escribirVariable(ficha.nombre, new Uint8Array(1), true);  // si esto se corta a la mitad, que la foto anterior no parezca entera
   let van = 0;
-  for (const t of trozos) { avance(`Enviando la foto… ${Math.floor(van * 100 / total)} %`); await enlace.escribirVariable(t.nombre, t.datos, true); van += t.datos.length; }
+  for (const t of trozos) { avance(`Enviando la foto de fondo… ${Math.floor(van * 100 / total)} %`); await enlace.escribirVariable(t.nombre, t.datos, true); van += t.datos.length; }
   enlace.tope = tope; avance("Comprobando…");
   if (!completa(await enlace.variables()) || !iguales(await enlace.leerVariable(ficha.nombre), ficha.datos)) throw Error("no llegó completa");
 }

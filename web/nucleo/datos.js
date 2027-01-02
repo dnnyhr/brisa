@@ -2,6 +2,7 @@
 export const DIAS = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"];
 export const DIAS_LARGOS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
 export const TOPES = {clasesPorDia: 7, tareas: 20, pendientes: 20, notas: 20, nota: 999, fotos: 3};
+export const DIBUJOS = ["Hoja", "Flor", "Pez", "Globo", "Cohete", "Planeta"];  // los que se pueden usar en lugar de una foto de usuario
 export const TIPOS = ["Prueba", "Trabajo", "Expo", "Evento"];
 const CAMBIOS = {"’": "'", "‘": "'", "“": '"', "”": '"', "−": "-", "—": "–", "…": "...", "µ": "μ", "∑": "Σ", "∆": "Δ", "º": "°", "\u00a0": " "};
 
@@ -15,7 +16,14 @@ export function fechaValida(s) {
 }
 export const horaValida = s => /^([01]\d|2[0-3]):[0-5]\d$/.test(s ?? "");
 
-export const vacio = () => ({formato: 2, ejemplo: false, nombre: "", horario: [], tareas: [], pendientes: [], notas: [], fondo: "Paisaje", borradas: [], fotos: [], paisaje: "", recuerdo: null, enviado: null, foto: ""});
+// Los ajustes de Brisa que también se cambian desde el editor
+// Lo que se mueve en el escritorio, en el orden que conoce el programa
+export const EFECTOS = ["Ninguno", "Aero: Aurora", "Aero: Pradera", "Aero: Gotas", "Metro: Caligrafía", "Metro: Mata", "Metro: Cintas", "Sigilo: Cromo líquido", "Sigilo: Espinas", "Sigilo: Esquinas"];
+export const DE_FABRICA = {cursor: false, inicio: true, efecto: 1, animaciones: true, directo: true, despierta: false, sonidos: false, clave: 0};
+// Los ajustes que trae un respaldo, o null si no trae
+export const ordenarSistema = v => v && typeof v === "object" ? Object.fromEntries(Object.entries(DE_FABRICA).map(([k, d]) => [k, typeof v[k] !== typeof d || typeof d === "number" && !(Number.isInteger(v[k]) && v[k] >= 0 && v[k] < (k === "efecto" ? EFECTOS.length : 65536)) ? d : v[k]])) : null;
+
+export const vacio = () => ({formato: 2, ejemplo: false, nombre: "", horario: [], tareas: [], pendientes: [], notas: [], fondo: "Paisaje", borradas: [], fotos: [], paisaje: "", recuerdo: null, sistema: null, perfil: "", enviado: null, foto: ""});
 
 const IMAGEN = /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/;
 // Acepta un respaldo de esta app o de versiones anteriores: los exámenes pasan a pendientes y las fórmulas de cada materia, a una nota
@@ -35,9 +43,12 @@ export function leerDocumento(j) {
   if (["Paisaje", "Noche", ...d.fotos.map(x => x.nombre)].includes(j.fondo)) d.fondo = j.fondo;
   if (j.paisaje === "dibujo" || IMAGEN.test(j.paisaje ?? "")) d.paisaje = j.paisaje;
   if (Array.isArray(j.recuerdo) && j.recuerdo.every(n => Number.isInteger(n) && n >= 0 && n < 256)) d.recuerdo = j.recuerdo;
+  d.sistema = ordenarSistema(j.sistema);
+  // La foto de usuario: una imagen, el nombre de un dibujo, o nada si no se ha elegido
+  if (DIBUJOS.includes(j.perfil) || IMAGEN.test(j.perfil ?? "")) d.perfil = j.perfil;
   d.foto = t(j.foto);  // la última que se usó de fondo: es la que lleva la calculadora
   // Lo último que se envió a la calculadora: sirve para saber qué tareas se marcaron allá
-  const e = j.enviado; if (e && Number.isInteger(e.id) && Array.isArray(e.tareas) && e.tareas.every(x => Array.isArray(x) && x.length === 3)) d.enviado = {id: e.id, tareas: e.tareas.map(([a, b, c]) => [t(a), t(b), c === true]), clave: t(e.clave), anterior: e.anterior === true, cuando: Number(e.cuando) || 0};
+  const e = j.enviado; if (e && Number.isInteger(e.id) && Array.isArray(e.tareas) && e.tareas.every(x => Array.isArray(x) && x.length === 3)) d.enviado = {id: e.id, tareas: e.tareas.map(([a, b, c]) => [t(a), t(b), c === true]), clave: t(e.clave), anterior: e.anterior === true, cuando: Number(e.cuando) || 0, sistema: ordenarSistema(e.sistema), perfil: Number.isInteger(e.perfil) ? e.perfil : 0};
   return d;
 }
 

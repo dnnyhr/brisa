@@ -4,6 +4,14 @@
 // alcanzaron, y F2 a F5 se leían como flechas; KnightOS espera unos 120
 const SUBE = 100;
 const ENCENDIDO = new Set([1, 2, 6, 8, 9, 0xA, 0xC, 0xD, 0x11, 0x12, 0x13, 0x29, 0x2B, 0x30, 0x31, 0x32, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3C, 0x3D, 0x60, 0x61, 0x6A, 0x90, 0x92, 0x95, 0x97]);
+// Las sumas y restas en decimal exacto, como la calculadora; lo demás, con la precisión de aquí
+const decimal = (a, b) => { const s = a + b, e = Math.max(Math.abs(a), Math.abs(b)); return e && Math.abs(s) < e * 1e-13 ? 0 : s ? +s.toPrecision(Math.max(1, Math.min(15, 14 + Math.floor(Math.log10(Math.abs(s))) - Math.floor(Math.log10(e))))) : 0; };
+const limpiaTrig = v => Math.abs(v) < 1e-14 ? 0 : v;
+const CUENTAS = {
+  0x406F: (a, b) => decimal(a, b), 0x406C: (a, b) => decimal(a, -b), 0x4081: (a, b) => a * b, 0x4096: (a, b) => b ? a / b : "cero", 0x4093: a => a ? 1 / a : "cero", 0x4099: a => Math.sqrt(a),
+  0x40BA: (a, b, g) => limpiaTrig(Math.sin(a * g)), 0x40BD: (a, b, g) => limpiaTrig(Math.cos(a * g)), 0x40C0: (a, b, g) => limpiaTrig(Math.cos(a * g)) ? limpiaTrig(Math.tan(a * g)) : NaN,
+  0x40E1: (a, b, g) => Math.asin(a) / g, 0x40DB: (a, b, g) => Math.acos(a) / g, 0x40DE: (a, b, g) => Math.atan(a) / g, 0x40A8: a => a > 0 ? Math.log(a) : NaN, 0x40AB: a => a > 0 ? Math.log10(a) : NaN, 0x40B1: a => Math.exp(a),
+};
 export class Calc {
   constructor(pages, codePage, clock = () => 0) {
     this.clock = clock;  // segundos desde el 1 de enero de 1997, como el reloj de la calculadora
@@ -13,7 +21,7 @@ export class Calc {
     this.libre = 0x30 << 14; this.bateria = 4; this.apagada = false; this.ei = false;  // sitio libre en la Flash, carga de 0 a 4, y si hay interrupciones
     this.t = 0; this.keys = new Set(); this.group = 255; this.baja = new Array(8).fill(0); this.done = null;
     this.a = this.f = this.b = this.c = this.d = this.e = this.h = this.l = 0; this.pc = 0x4000; this.sp = 0xFFF0; this.otros = [0, 0, 0, 0, 0, 0]; this.otroAF = 0;
-    this.lcd = new Uint16Array(320 * 240); this.dormida = 0; this.reg = {3: 0x1038, 7: 0x133, 0x10: 0x1190, 0x50: 0, 0x51: 239, 0x52: 0, 0x53: 319}; this.idx = 0; this.hi = null; this.hiC = null;
+    this.lcd = new Uint16Array(320 * 240); this.dormida = 0; this.reg = {3: 0x1038, 7: 0x133, 0x10: 0x1190, 0x50: 0, 0x51: 239, 0x52: 0, 0x53: 319}; this.idx = 0; this.hi = null; this.hiC = null; this.leidos = 0; this.lectura = {vacias: 2, cambia: false};
     this.row = this.col = 0; this.pixels = 0; this.map();
     this.ram[1].set([0x20, 0xAD, 0, 0, 0x84, 0xFB], 0x1E05);  // RAM libre de AD20h a FB84h, como en una calculadora casi vacía
     this.finRam = 0xA800;  // las variables, una tras otra
@@ -29,7 +37,7 @@ export class Calc {
   }
   out(p, v) {
     if (p === 0) this.enlace?.(this.t, v & 3 ? 0 : 1);  // el puerto de enlace: 1 es el cable suelto. Quien quiera oírlo pone aquí una función
-    else if (p === 0x10) this.idx = (this.idx << 8 | v) & 0xFFFF, this.hi = null;
+    else if (p === 0x10) this.idx = (this.idx << 8 | v) & 0xFFFF, this.hi = null, this.leidos = 0;
     else if (p === 0x11) { if (this.hi === null) this.hi = v; else { this.lcdWrite(this.idx & 255, this.hi << 8 | v); this.hi = null; } }
     else if (p === 1) { const v0 = this.lineas(); for (let i = 0; i < 8; i++) if (!(v0 >> i & 1)) this.baja[i] = this.t + SUBE; this.group = v === 255 ? 255 : this.group & v; }
     else if (p === 6) { this.p6 = v; this.map(); } else if (p === 7) { this.p7 = v; this.map(); } else if (p === 0x0E) { this.pe = v; this.map(); }
@@ -38,6 +46,7 @@ export class Calc {
   }
   in(p) {
     if (p >= 0x45 && p <= 0x48) return this.clock() >>> 8 * (p - 0x45) & 255;
+    if (p === 0x11) return this.lcdLee();
     if (p === 4) return this.keys.has(ON) ? 0 : 8;
     if (p === 3) return this.p3; if (p === 0x3A) return this.pg; if (p === 6) return this.p6; if (p === 0x0E) return this.pe; if (p === 0x20) return this.p20;
     if (p !== 1) throw Error("lee el puerto " + p.toString(16));
@@ -45,6 +54,12 @@ export class Calc {
     return v;
   }
   lineas() { let v = 255; for (const k of this.keys) if (k !== ON && !(this.group >> (k >> 4) & 1)) v &= ~(1 << (k & 15)); return v; }
+  // Leer un punto: primero salen unos bytes que no sirven y luego los dos del color. No se sabe con certeza cuántos son en la calculadora real, ni si el rojo y el azul vuelven
+  // cambiados; por eso Brisa lo averigua al abrir, y aquí se puede probar de varias maneras. vacias: null es una pantalla que no se deja leer
+  lcdLee() {
+    const i = this.leidos++, {vacias, cambia} = this.lectura; if (vacias === null || i < vacias) return 0xEE;
+    let v = this.lcd[this.row * 320 + this.col]; if (cambia) v = (v & 31) << 11 | v & 0x7E0 | v >> 11; return i === vacias ? v >> 8 : i === vacias + 1 ? v & 255 : 0xEE;
+  }
   lcdWrite(r, v) {
     const R = this.reg;
     if (r !== 0x22) { if (r === 7 || r === 0x10) this.energia(r, v); else if (![3, 0x20, 0x21, 0x50, 0x51, 0x52, 0x53].includes(r) && !(this.reg[7] === 0 && ENCENDIDO.has(r))) throw Error("registro de pantalla " + r); R[r] = v; if (r === 0x20) this.row = v; if (r === 0x21) this.col = v; return; }
@@ -99,6 +114,12 @@ export class Calc {
     else if (n === 0x4E4F) this.srr(1, this.ponVariable(nombre(), new Uint8Array(this.rr(2))));  // _CreateAppVar
     else if (n === 0x4FAB) { const v = this.simbolos[this.rr(2) - 0xD001]; if (!this.variables[v]) throw Error("borra algo que no existe"); this.quitaVariable(v); this.ei = true; }  // _DelVarArc
     else if (n === 0x4FBD) { this.ei = true; if (this.sinFlash === "error") { if (!this.trampa) throw Error("error del sistema sin atender"); [this.sp, this.pc] = this.trampa; this.trampa = null; } else if (!this.sinFlash) this.archiva(nombre()); }  // _Arc_Unarc
+    else if (n === 0x42DC) { const m = this.ram[1], w = i => m[i] | m[i + 1] << 8; this.srr(2, w(0x1E09) - w(0x1E05)); }  // _MemChk
+    else if (CUENTAS[n]) {  // las cuentas del sistema: OP1 y a veces OP2, en decimal y con 14 cifras
+      const r = CUENTAS[n](this.flotante(0x84AE), this.flotante(0x84B9), this.ram[1][(this.iy & 16383)] & 4 ? Math.PI / 180 : 1);
+      if (typeof r === "string" || Number.isNaN(r) || Math.abs(r) >= 1e100) { if (!this.trampa) throw Error("error del sistema sin atender"); this.a = 0x80 | (r === "cero" ? 2 : Number.isNaN(r) ? 4 : 1); [this.sp, this.pc] = this.trampa; this.trampa = null; }
+      else this.ponFlotante(0x84AE, r);
+    }
     else if (n === 0x5509) this.a = this.bateria;  // _GetBatteryLevel
     else if (n === 0x4C33) {  // _FindAppUp: la app que sigue a la de OP1; acarreo si ya no hay
       const v = [...this.ram[1].subarray(0x4AF, 0x4B7)], t = b => String.fromCharCode(...b), s = this.apps.map(x => x.padEnd(8)).sort().find(x => x > t(v)); this.ei = true;
@@ -107,6 +128,8 @@ export class Calc {
     else if (n === 0x5011) { this.gancho = [this.a, this.rr(2)]; this.ram[1][(this.iy & 16383) + 0x36] |= 4; }  // _SetAppChangeHook
     else if (n !== 0x54F4) this.done = n;  // _DrawStatusBar no dibuja nada aquí
   }
+  flotante(a) { const b = this.ram[1].subarray(a - 0x8000, a - 0x7FF7), c = [...b.slice(2)].map(x => x.toString(16).padStart(2, "0")).join(""); if (/\D/.test(c)) throw Error("número mal hecho: " + c); return Number(`${b[0] & 128 ? "-" : ""}${c[0]}.${c.slice(1)}e${b[1] - 128}`); }
+  ponFlotante(a, v) { if (Math.abs(v) < 1e-99) v = 0; const [m, e] = Math.abs(v).toExponential(13).split("e"); this.ram[1].set([v < 0 ? 128 : 0, v ? 128 + +e : 128, ...m.replace(".", "").match(/../g).map(x => parseInt(x, 16))], a - 0x8000); }
   g(i) { return i === 6 ? this.rd(this.h << 8 | this.l) : this["bcdehl a"[i]]; }
   s(i, v) { if (i === 6) this.wr(this.h << 8 | this.l, v); else this["bcdehl a"[i]] = v; }
   rr(i) { return [this.b << 8 | this.c, this.d << 8 | this.e, this.h << 8 | this.l, this.sp][i]; }
@@ -178,6 +201,7 @@ export class Calc {
       case 0xCB: {
         const q = this.n(), v = this.g(q & 7), k = q >> 3 & 7; this.t += (q & 7) === 6 ? 15 : 8;
         if (q >> 6 === 1) { this.f = this.f & 1 | (v >> k & 1 ? 0 : 64); return; }
+        if (q >> 6 > 1) { this.s(q & 7, q >> 6 === 2 ? v & ~(1 << k) : v | 1 << k); return; }  // res, set
         if (q >> 6 === 0 && [2, 3, 4, 7].includes(k)) {  // rl rr sla srl
           const cy = this.f & 1, left = !(k & 1), r = left ? v << 1 & 255 | (k === 2 ? cy : 0) : v >> 1 | (k === 3 ? cy << 7 : 0);
           this.f = (r ? 0 : 64) | (left ? v >> 7 : v & 1); this.s(q & 7, r); return;

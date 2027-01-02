@@ -11,7 +11,9 @@ from collections import Counter
 import escena
 import imagenes as im
 import letras
+import marca
 import objetos as ob
+import ramas
 from escena import H, PH, PW, SPOTS
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "nucleo", "arte.json")
@@ -106,7 +108,20 @@ def theme(source, layers):
         return b"".join(bytes(where[v] for v in p) for p in parts)
     pages = [packed(plain[k:k + ROWS]) for k in range(0, H, ROWS)]
     pages += [packed(patches[:3]), packed(patches[3:]), packed(strips)]
-    return pal, pages, packed(names)
+    return pal, pages, packed(names), limpio(source, pal)
+
+
+def limpio(source, pal):
+    """El fondo sin nada encima, a la mitad: 160 x 120, con la misma paleta. Es el de la pantalla de inicio."""
+    px = escena.draw(escena.backdrop(source))
+    cerca = {}
+
+    def punto(v):
+        if v not in cerca:
+            a = split(v)
+            cerca[v] = min(range(len(pal)), key=lambda k: sum((w * (x - y)) ** 2 for w, x, y in zip((2, 1, 2), a, split(pal[k]))))
+        return cerca[v]
+    return bytes(punto(to565(tuple(sum(px[2 * y + j][2 * x + i][k] for j in (0, 1) for i in (0, 1)) / 4 for k in range(3)), x, y)) for y in range(H // 2) for x in range(160))
 
 
 def border(a, color, t=2):
@@ -163,9 +178,10 @@ def window_steps():
     return b"".join(a.to_bytes(2, "little") + bytes([n, 0]) for a, n in index) + body
 
 
-# Menu: marco de vidrio de MF puntos y nueve filas (ocho apps y salir), justo encima de la barra
-MX, MW, MF, MROW, TILE = 4, 192, 6, 20, 18
-NROW = len(escena.APPS) + 1
+# Menu: marco de vidrio de MF puntos y diez filas (ocho apps, la calculadora y salir), justo encima de la barra
+MX, MW, MF, MROW, TILE = 4, 192, 6, 18, 16
+MENU = escena.APPS + [("calculadora", "Calculadora")]
+NROW = len(MENU) + 1
 MH = 2 * MF + NROW * MROW + 8
 MY = 205 - MH
 EXIT = "Salir a la calculadora"
@@ -217,13 +233,13 @@ def menu_tiles():
     for k, color in enumerate((BODY, LIT)):
         s += '<rect y="%d" width="320" height="%d" fill="%s"/>' % (k * TILE, TILE, color)
         for i in range(n):
-            x, y = i * TILE + 9, k * TILE + 9
+            x, y = i * TILE + TILE / 2, k * TILE + TILE / 2
             if i < n - 1:
-                s += ob.icono(escena.APPS[i][0], x, y, .38)
+                s += ob.icono(MENU[i][0], x, y, .34)
             else:
-                s += '<circle cx="%d" cy="%d" r="8.4" fill="#b3240f"/><circle cx="%d" cy="%s" r="6.4" fill="#ee7a4e" fill-opacity=".55"/>' % (x, y, x, y + 2)
-                s += '<ellipse cx="%d" cy="%s" rx="5.8" ry="3.5" fill="url(#gloss)"/>' % (x, y - 4.2)
-                s += '<path d="M%s %sa4.6 4.6 0 1 0 5.6 0M%s %sv5" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/>' % (x - 2.8, y - 2.9, x, y - 5.2)
+                s += '<circle cx="%d" cy="%d" r="7.5" fill="#b3240f"/><circle cx="%d" cy="%s" r="5.700" fill="#ee7a4e" fill-opacity=".55"/>' % (x, y, x, y + 2)
+                s += '<ellipse cx="%d" cy="%s" rx="5.200" ry="3.100" fill="url(#gloss)"/>' % (x, y - 3.7)
+                s += '<path d="M%s %sa4.100 4.100 0 1 0 5 0M%s %sv4.400" fill="none" stroke="#fff" stroke-width="1.700" stroke-linecap="round"/>' % (x - 2.5, y - 2.6, x, y - 4.6)
     px = escena.draw(s)
     return b"".join(to565(px[k * TILE + y][i * TILE + x], x, y).to_bytes(2, "big")
                     for k in range(2) for i in range(n) for y in range(TILE) for x in range(TILE))
@@ -256,6 +272,45 @@ def pomo_tiles():
     parts = [[to565(px[k * AH + y][x], x, y) for y in range(AH) for x in range(AW)] for k in range(2)]
     pal, where = palette(Counter(v for p in parts for v in p))
     return bytes([v >> 8 for v in pal] + [v & 255 for v in pal]) + b"".join(bytes(where[v] for v in p) for p in parts)
+
+
+def hoja(dibujos, calado=False):
+    """Una hoja con su paleta: cada dibujo es (ancho, alto, color del fondo, svg con el centro en 0, 0). Calado: el fondo queda de un solo color, el del primer punto, que el programa no pinta."""
+    sitios, s, x, y, alto = [], "", 0, 0, 0
+    for w, h, color, svg in dibujos:
+        if x + w > 320:
+            x, y, alto = 0, y + alto, 0
+        sitios.append((x, y, w, h))
+        s += '<g transform="translate(%d %d)"><rect width="%d" height="%d" fill="%s"/><g transform="translate(%s %s)">%s</g></g>' % (x, y, w, h, color, w / 2, h / 2, svg)
+        x, alto = x + w, max(alto, h)
+    px = escena.draw(s)
+    def punto(c, i, j, color):
+        return c565(color) if calado and max(abs(x - y) for x, y in zip(c, rgb(color))) < 10 else to565(c, i, j)
+    parts = [[punto(px[b + j][a + i], i, j, d[2]) for j in range(h) for i in range(w)] for (a, b, w, h), d in zip(sitios, dibujos)]
+    pal, where = palette(Counter(v for p in parts for v in p))
+    return bytes([v >> 8 for v in pal] + [v & 255 for v in pal]) + b"".join(bytes(where[v] for v in p) for p in parts)
+
+
+# Panel de control, en dos hojas de tres, y la Calculadora y la Papelera; cada uno sobre fila normal y elegida. Los dibujos de usuario y el nombre, para la pantalla de inicio
+PANEL = (("pantalla", "cursor", "cuenta"), ("efectos", "energia", "ajustes"), ("sonido", "calculadora", "papelera"))
+USUARIOS = ("hoja", "flor", "pez", "globo", "cohete", "planeta")
+UW, LW, LH = 60, 66, 26  # lado de la foto de usuario y tamano del nombre de Brisa en la pantalla de inicio
+ABAJO, CIELO_INI = "#0d4f8c", "#3f8fc4"  # sobre que se dibujan los botones de esa pantalla: el primer punto de cada uno no se pinta
+
+
+def usuarios():
+    """Los dibujos que se pueden elegir en el editor en lugar de una foto. Brisa solo lleva el primero; los demas llegan como si fueran una foto."""
+    cielos = ("#bfeaff", "#fff0b8", "#8fdcf6", "#cfeeff", "#3b6fc0", "#12265c")
+    return [hoja([(UW, UW, c, '<rect x="-30" y="-30" width="60" height="27" fill="url(#wg)"/><g transform="scale(1.120)">%s</g>' % ob.dibujo(k))]) for k, c in zip(USUARIOS, cielos)]
+
+
+def hojas(primero):
+    grupos = [hoja([(AW, AH, c, ob.icono(k, 0, -.5, .94)) for c in (BODY, LIT) for k in g]) for g in PANEL]
+    boton = '<circle r="%s" fill="%s" stroke="#fff" stroke-opacity=".9" stroke-width="1.400"/><ellipse cy="-4.500" rx="7" ry="4.600" fill="url(#gloss)" fill-opacity=".75"/>%s'
+    botones = hoja([(22, 22, ABAJO, boton % (9.6, "url(#o_rojoV)", '<path d="M-3.400-3.200a5 5 0 1 0 6.800 0M0-6v5.500" fill="none" stroke="#fff" stroke-width="2.200" stroke-linecap="round"/>')),
+                    (22, 22, CIELO_INI, boton % (9.6, "url(#o_azulV)", '<path d="M-5 0H4M0-4.500 4.600 0 0 4.500" fill="none" stroke="#fff" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/>')),
+                    (LW, LH, ABAJO, "<defs>%s</defs>" % marca.DEFS + '<g transform="translate(-30 -9.500) scale(.265)">%s</g>' % marca.word(True))], True)
+    return [b64(h) for h in (*grupos, primero, botones)]
 
 
 # Burbuja grande de vidrio, del salvapantallas y del Pomodoro: BOLA x BOLA puntos. Cada punto vale para dos juegos de colores, llena y vacia,
@@ -318,25 +373,6 @@ def glow(x, y, w, h, radius=7):
     return out
 
 
-def bubble(size):
-    """Burbuja de 16x16: 0 nada, 1 un cuarto de blanco, 2 mitad, 3 blanco. Deja libre la orilla para moverse sin rastro."""
-    c, r, out = 7.5, size / 2, []
-    for y in range(16):
-        for x in range(16):
-            dx, dy = x - c, y - 7
-            d = math.hypot(dx, dy)
-            v = 0
-            if d <= r + .3:
-                v = 1 if d > r - 1.3 else 0
-                if v and (dx + dy < -r * .75 or dx + dy > r * 1.05):
-                    v = 2
-                if math.hypot(dx + r * .36, dy + r * .4) < max(.75, r * .22):
-                    v = 3
-            out.append(v)
-    assert not any(out[240:]) and not any(out[i * 16] or out[i * 16 + 15] for i in range(16))
-    return out
-
-
 def shades(name):
     """Los colores de una franja, fila por fila."""
     return [mix(a, b, k / max(1, n - 1)) for n, a, b in BANDS[name] for k in range(n)]
@@ -364,17 +400,21 @@ def tables():
         fg = rgb("#ffffff" if ink == "#fff" else ink)
         one += ["E_%s: db 0,2\n        dw L_%s,0,%d" % (n, n, c565(ink)), "L_%s:" % n, words(v for c in rows for v in (c565(c), c565([(x + y) / 2 for x, y in zip(c, fg)])))]
     one += ["SITIOS:"] + ["        dw %d\n        db %d,0" % s for s in SPOTS]
-    two = ["MFILAS: db " + ",".join(map(str, menu_rows())), "        align 256\nBURBUJAS:"]
-    two += ["        db " + ",".join(map(str, bubble(n))) for n in (13, 9, 11, 7)]
-    two += ["VACIA:"] + ["        db " + ",".join("0" * 64)] * 4
-    # x de cada carril (entre los iconos), altura inicial y cada cuantos cuadros se mueve
-    two += ["CARRILES: db 60,150,0, 186,70,1, 123,30,0, 1,110,1"]
-    two += ["VAIVEN: db " + ",".join(str(round(1 + math.sin(i * math.pi / 8))) for i in range(16))]
+    two = ["MFILAS: db " + ",".join(map(str, menu_rows()))]
     return "\n".join(one), "\n".join(two)
 
 
+def b64(b):
+    return base64.b64encode(bytes(b)).decode()
+
+
+def efectos(capa):
+    """Los efectos del escritorio, con los colores como los lleva la pantalla"""
+    lista = ramas.efectos(capa, [(x, y, PW, PH) for x, y in SPOTS])
+    return [{**e, "datos": [b64(t) for t in e["datos"]], "colores": [c565(c) for c in e["colores"]], "brillo": [c565(c) for c in e["brillo"]]} for e in lista]
+
+
 def main():
-    b64 = lambda b: base64.b64encode(bytes(b)).decode()
     fonts, tam = [], 0
     for weight in (500, 700):  # cada letra en su pagina: tabla de direcciones y dibujos
         index, body, glyphs = b"", b"", letras.pack(letras.font(weight))
@@ -386,21 +426,23 @@ def main():
     window = escena.window_layers()
     themes = []
     for name in ("Paisaje", "Noche"):
-        pal, pages, names = theme(name.lower(), window)
-        themes.append({"nombre": name, "paleta": pal, "paginas": [b64(p) for p in pages], "titulos": b64(names)})
+        pal, pages, names, solo = theme(name.lower(), window)
+        themes.append({"nombre": name, "paleta": pal, "paginas": [b64(p) for p in pages], "titulos": b64(names), "limpio": b64(solo)})
     mask, frame, titles = window
     # Lo que va encima de una foto: iconos, vidrio y barra. "elegidos" trae el icono con su cristal.
     plain, chosen = (escena.layer(escena.scene(s, "foto")) for s in (False, True))
     patches = [[chosen[y0 + j][x0 + i] for i in range(PW)] for x0, y0 in SPOTS for j in range(PH)]
     one, two = tables()
+    gente = usuarios()
     art = {
         "letras": letras.LETTERS, "signos": letras.CHARS, "fuentes": fonts,
-        "pasos": b64(window_steps()), "menu": b64(menu_tiles()), "apps": b64(app_tiles()), "pomo": b64(pomo_tiles()), "bola": b64(esfera_grande()), "temas": themes, "tablas": [one, two],
-        "opciones": [n for _, n in escena.APPS] + [EXIT], "sitios": SPOTS, "nTitulos": len(escena.APPS), "tiras": escena.STRIPS, "lugarMenu": [MX, MY, MW, MH],
+        "pasos": b64(window_steps()), "menu": b64(menu_tiles()), "apps": b64(app_tiles()), "pomo": b64(pomo_tiles()), "bola": b64(esfera_grande()), "hojas": hojas(gente[0]), "usuarios": [[n, b64(g)] for n, g in zip(("Hoja", "Flor", "Pez", "Globo", "Cohete", "Planeta"), gente)], "temas": themes, "tablas": [one, two],
+        "efectos": efectos(layers8(plain)),
+        "opciones": [n for _, n in MENU] + [EXIT], "sitios": SPOTS, "nTitulos": len(escena.APPS), "tiras": escena.STRIPS, "lugarMenu": [MX, MY, MW, MH],
         "simbolos": {
             "NFILAS": ROWS, "NPAGS": -(-H // ROWS), "PW": PW, "PH": PH, "TX": escena.TX, "TY": escena.TY, "TW": escena.TW, "TH": escena.TH,
             "FH": letras.FH, "GTAM": tam, "CUADRO": len(letras.LETTERS), "CERO": letras.CHARS.index("0"),
-            "MIX": MX + MF + 2, "MIW": MW - 2 * MF - 4, "MTX": MX + MF + 32, "MROW": MROW, "TILE": TILE, "AW": AW, "AH": AH, "NJUEGOS": len(JUEGOS), "BOLA": BOLA, "DW": DW, "DH": DH, "HI": HI, "NFILAM": NROW, "PANILLO": PANILLO,
+            "MIX": MX + MF + 2, "MIW": MW - 2 * MF - 4, "MTX": MX + MF + 32, "MROW": MROW, "TILE": TILE, "AW": AW, "AH": AH, "NJUEGOS": len(JUEGOS), "BOLA": BOLA, "DW": DW, "DH": DH, "HI": HI, "UW": UW, "LW": LW, "LH": LH, "NFILAM": NROW, "PANILLO": PANILLO,
             "C_BODY": c565(BODY), "C_GRIS": c565(GRAY), "C_LIT": c565(LIT), "C_LITB": c565("#6db4dc"), "C_SEG": c565("#d9341c"),
             "C_SELB": c565("#5fb0dc"), "C_AHOB": c565("#e0b545"), "C_SUAVE": c565("#e0ecf4"), "C_HOY": c565("#f08a24"), "C_MANO": c565("#07477a"),
             "C_VERDE": c565("#a9f045"), "C_AMAR": c565("#ffd23f"), "C_ROJO": c565("#ff7a5c"), "C_HUECO": c565("#075084"), "C_LINEA": c565("#cfe0ea"), "C_CIELO": c565("#6fbfe6"), "C_AZUL": c565(BLUE)},

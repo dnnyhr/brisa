@@ -4,11 +4,13 @@ import fs from "node:fs";
 import {execFileSync} from "node:child_process";
 import {ensamblar} from "../web/nucleo/ensamblador.js";
 import {abrirArte} from "../web/nucleo/arte.js";
-import {armar, comoEscribir, empacar, empacarFoto} from "../web/nucleo/armar.js";
+import {armar, comoEscribir, empacar, empacarFoto, empacarSistema, DE_FABRICA} from "../web/nucleo/armar.js";
 import {Calc, TECLAS} from "../web/nucleo/emulador.js";
 import {fondoDeFoto, vista} from "../web/nucleo/fondos.js";
 import {leerDocumento, revisar, vacio, fechaValida, horaValida, limpiarTexto} from "../web/nucleo/datos.js";
 
+// Se sale desde el menú de Brisa, no con CLEAR
+const porMenu = c => { for (const k of ["m", "ArrowUp"]) { c.keys.add(TECLAS[k]); c.run(6e6); c.keys.clear(); c.run(2e6); } c.keys.add(TECLAS.Enter); c.run(1e6); c.keys.clear(); c.run(8e6); };
 const raiz = new URL("../", import.meta.url), leer = f => fs.readFileSync(new URL(f, raiz), "utf8");
 const arte = abrirArte(JSON.parse(leer("web/nucleo/arte.json"))), programa = leer("web/nucleo/brisa.asm");
 const textos = (d, seccion) => revisar({...vacio(), ...d}, arte).errores.filter(e => e.seccion === seccion).map(e => e.texto);
@@ -34,7 +36,7 @@ test("el ensamblador produce los bytes del Z80 y rechaza lo que no conoce", () =
 {
   const T = Date.parse("2026-12-28T10:41:00Z") / 1000 - Date.UTC(1997, 0, 1) / 1000, lee = f => revisar(leerDocumento(JSON.parse(leer(f))), arte).limpio;
   const A = armar(lee("pruebas/datos.json"), {programa, arte, fondo: "Noche"}), V = armar(revisar(vacio(), arte).limpio, {programa, arte}), {bloque, idTareas} = empacar(lee("pruebas/datos.json"), {arte, fondo: "Noche"});
-  const abre = (D, antes = () => {}) => { const c = new Calc({...D.paginas}, D.prog, () => T); c.pc = D.inicio; antes(c); let n = 0; do c.step(); while (c.pc !== D.espera && c.done === null && ++n < 3e7); return c; };
+  const abre = (D, antes = () => {}) => { const c = new Calc({...D.paginas}, D.prog, () => T); c.pc = D.inicio; antes(c); if (c.done === null && !c.variables.BrisaSis && !antes.justo) c.ponVariable("BrisaSis", empacarSistema({...DE_FABRICA, inicio: false, efecto: 0})); let n = 0; do c.step(); while (c.pc !== D.espera && c.done === null && ++n < 3e7); return c; };
   const pasea = (D, antes) => {
     const c = abre(D, antes), idle = () => { let n = 0; do { c.step(); if (++n > 3e7) throw Error("no termina, en " + c.pc.toString(16)); } while (c.pc !== D.espera && c.pc !== D.teclaN && c.pc !== D.salir); }; assert.equal(c.done, null); assert.equal(c.pc, D.espera); c.ram[0][D.ram.anim - 0xC000] = 0; const fotos = [];
     for (const k of ["ArrowRight", "Enter", "Escape", "ArrowRight", "Enter", "ArrowRight", "Escape", "ArrowDown", "ArrowLeft", "Enter", "ArrowDown", "Enter", "Escape", "ArrowLeft", "Enter", "ArrowDown", "Enter", "ArrowDown", "Escape"]) { c.keys.add(TECLAS[k]); idle(); c.keys.clear(); if (c.pc === D.salir) break; idle(); fotos.push(c.lcd.slice()); }
@@ -67,14 +69,14 @@ test("el ensamblador produce los bytes del Z80 y rechaza lo que no conoce", () =
     assert.ok(iguales(pasea(fuera, c => { c.ponFoto(foto); c.ponVariable("BrisaFD", foto.trozos[3].datos.slice(0, 400)); }), sin), "un trozo sin archivar");
   });
   test("al llegar otra foto con el mismo nombre se vuelve a mostrar, aunque se hubiera elegido otro fondo", () => {
-    const f = (nombre, s) => empacarFoto({nombre, ...fondoDeFoto(Uint8Array.from({length: 230400}, (_, i) => i * s >> 6 & 255), arte)}, arte), D = armar(lee("pruebas/datos.json"), {programa, arte, fondo: "Gato"}), tema = c => c.ram[0][D.ram.tema - 0xC000], sal = c => { c.keys.add(TECLAS.Escape); c.run(1e6); c.keys.clear(); c.run(8e6); return c.variable("BrisaAju"); };
+    const f = (nombre, s) => empacarFoto({nombre, ...fondoDeFoto(Uint8Array.from({length: 230400}, (_, i) => i * s >> 6 & 255), arte)}, arte), D = armar(lee("pruebas/datos.json"), {programa, arte, fondo: "Gato"}), tema = c => c.ram[0][D.ram.tema - 0xC000], sal = c => { porMenu(c); return c.variable("BrisaAju"); };
     let c = abre(D, c => c.ponFoto(f("Gato", 3))); assert.equal(tema(c), 2); c.ram[0][D.ram.tema - 0xC000] = 1; const cfg = sal(c);
     c = abre(D, c => { c.ponFoto(f("Gato", 3)); c.ponVariable("BrisaAju", cfg); }); assert.equal(tema(c), 1, "respeta lo elegido allá");
     c = abre(D, c => { c.ponFoto(f("Gato", 5)); c.ponVariable("BrisaAju", cfg); }); assert.equal(tema(c), 2, "foto nueva");
     const conFoto = sal(c); c = abre(D, c => c.ponVariable("BrisaAju", conFoto)); assert.equal(tema(c), 0, "sin la foto vuelve al primero");
   });
   test("al llegar datos nuevos usa su fondo y sus marcas; si no cambian, respeta lo de la calculadora", () => {
-    const sal = c => { c.keys.add(TECLAS.Escape); c.run(1e6); c.keys.clear(); c.run(5e6); return c.variable("BrisaAju"); }, v = (c, n) => c.ram[0][A.ram[n] - 0xC000], pon = b => c => c.ponVariable("BrisaDat", b);
+    const sal = c => { porMenu(c); return c.variable("BrisaAju"); }, v = (c, n) => c.ram[0][A.ram[n] - 0xC000], pon = b => c => c.ponVariable("BrisaDat", b);
     let c = abre(V, pon(bloque)); assert.equal(v(c, "tema"), 1); c.ram[0][V.ram.tema - 0xC000] = 0; c.ram[0][V.ram.hechas - 0xC000] ^= 1; const marca = v(c, "hechas"), cfg = sal(c); assert.equal(cfg[2] | cfg[3] << 8, idTareas);
     c = abre(V, c => { pon(bloque)(c); c.ponVariable("BrisaAju", cfg); }); assert.equal(v(c, "tema"), 0); assert.equal(v(c, "hechas"), marca);
     const l = lee("pruebas/datos.json"); l.tareas = l.tareas.map((t, i) => ({...t, hecha: i === 1})); const otro = empacar(l, {arte, fondo: "No está"}).bloque;
@@ -111,7 +113,7 @@ test("los respaldos: formato anterior, basura y datos raros", () => {
 test("una foto se vuelve un fondo que Brisa puede usar", () => {
   const rgb = new Uint8Array(230400).map((_, i) => (i * 7 + (i >> 9)) & 255), t = {nombre: "Foto", ...fondoDeFoto(rgb, arte)};
   assert.equal(t.paleta.length, 256); assert.deepEqual(t.paginas.map(p => p.length), [...arte.temas[0].paginas, arte.temas[0].titulos].map(p => p.length)); assert.throws(() => fondoDeFoto(new Uint8Array(3), arte));
-  const {trozos} = empacarFoto(t, arte); assert.equal(trozos.length, 19); assert.deepEqual(trozos.map(x => x.nombre).sort(), trozos.map(x => x.nombre)); assert.ok(trozos.every(x => x.nombre.length <= 8 && x.datos.length <= 8197));
+  const {trozos} = empacarFoto(t, arte); assert.equal(trozos.length, 22); assert.deepEqual(trozos.map(x => x.nombre).sort(), trozos.map(x => x.nombre)); assert.ok(trozos.every(x => x.nombre.length <= 8 && x.datos.length <= 8197));
   assert.deepEqual(t.paginas.map((_, k) => [...trozos[2 * k].datos.slice(5), ...trozos[2 * k + 1].datos.slice(5)]), t.paginas.map(p => [...p]));
   assert.deepEqual(armar(revisar(vacio(), arte).limpio, {programa, arte, fondo: "Foto"}).temas, ["Paisaje", "Noche"], "la foto no va en el programa");
 });
@@ -128,7 +130,7 @@ test("cabe el máximo de todo", () => {
   for (let i = 0; i < 20; i++) { d.tareas.push({texto: `Tarea con nombre largo ${i}`, fecha: "2027-01-01"}); d.pendientes.push({tipo: `Tipo ${i}`, detalle: `Descripción de algo ${i}`, fecha: "2027-01-01"}); d.notas.push({texto: "i".repeat(999)}); }
   const {limpio, errores} = revisar(d, arte); assert.deepEqual(errores, []); const r = armar(limpio, {programa, arte}); assert.ok(r.bytes.every(n => n <= 16384) && r.bloque.length <= 0x3000, `${r.bytes} ${r.bloque.length}`);
   // Los dibujos sueltos llenan los huecos: ninguna página se pasa, y en la última cabe la firma
-  for (const [D, max] of [[r, 24], [armar(revisar(vacio(), arte).limpio, {programa, arte}), 24]]) assert.ok(D.app.length <= max && D.app.every(p => p.length <= 16384) && D.app.at(-1).length <= 16384 - 70 && D.paginas[D.prog][D.simbolos.cuantas - 0x4000] === D.app.length, D.app.map(p => p.length).join());
+  for (const [D, max] of [[r, 46], [armar(revisar(vacio(), arte).limpio, {programa, arte}), 46]]) assert.ok(D.app.length <= max && D.app.every(p => p.length <= 16384) && D.app.at(-1).length <= 16384 - 70 && D.paginas[D.prog][D.simbolos.cuantas - 0x4000] === D.app.length, D.app.map(p => p.length).join());
 });
 
 test("el ejemplo es válido y la app sin conexión guarda todos los archivos", () => {

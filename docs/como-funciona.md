@@ -22,22 +22,34 @@ lo que escribes ──► datos.js ──► armar.js ──► páginas de memo
 
 | Página | Contenido |
 |---|---|
-| 0 | Programa: lo común, el escritorio, el menú, el calendario y Ajustes |
-| 1 | Programa: lo común otra vez, y Hoy, Tareas, Pendientes, Notas y Archivos |
+| 0 | Programa: lo común, el escritorio, el menú, Apps, el calendario y los efectos |
+| 1 | Programa: lo común otra vez, y Hoy, Tareas, Pendientes, Notas, Archivos y la Papelera |
 | 2 | Programa: lo común otra vez, y Horario, Pomodoro, el salvapantallas y el sonido |
-| 3 | Letras |
-| 4 | Pasos de las animaciones |
-| 5 | Menú, letras del teclado, valores para encender la pantalla y el índice de los dibujos sueltos |
-| 6 | Los datos de fábrica |
-| 7 | La burbuja grande: sus colores llena y vacía, y los números |
-| 8 en adelante | Seis páginas por fondo: cinco de la imagen y una de los bordes de la ventana |
-| Las últimas | Los dibujos sueltos que no cupieron antes |
+| 3 | Programa: lo común otra vez, y el cursor, el panel de control y el inicio de sesión |
+| 4 | Programa: lo común otra vez, y la Calculadora |
+| 5 | Letras |
+| 6 | Pasos de las animaciones |
+| 7 | Menú, letras del teclado, valores para encender la pantalla y el índice de los dibujos sueltos |
+| 8 | Los datos de fábrica |
+| 9 | La burbuja del Pomodoro: sus colores llena y vacía, y los números |
+| 10 en adelante | Seis páginas por fondo: cinco de la imagen y una de los bordes de la ventana |
+| Las últimas | Lo que no cupo antes: dibujos sueltos, iconos del panel, el fondo limpio del inicio de sesión y los efectos |
 
-Los dibujos sueltos son los iconos seleccionados y los títulos de las ventanas. `armar.js` los acomoda en lo que sobra al final de cada página, del más grande al más chico, y de cada título guarda solo lo que no es igual a la barra de atrás. Así se ahorraron cuatro páginas en la 1.5.0, que ocupa 20 (328 KB). La 1.6.0 ocupa 22 (360 KB) y la 1.7.0, 24 (393 KB). Nada está comprimido, para que no vaya más lenta.
+Los dibujos sueltos son los iconos seleccionados y los títulos de las ventanas. `armar.js` los acomoda en lo que sobra al final de cada página, del más grande al más chico, y de cada título guarda solo lo que no es igual a la barra de atrás. Así se ahorraron cuatro páginas en la 1.5.0, que ocupa 20 (328 KB). La 1.6.0 ocupa 22 (360 KB) la 1.7.0, 24 (393 KB), y la 1.8.0, 38 (623 KB): casi todo lo nuevo son los efectos. Nada está comprimido, para que no vaya más lenta.
 
 En la calculadora van hacia abajo desde la que decida el sistema.
 
-El Z80 solo ve una página de programa a la vez. Por eso lo que todos usan (dibujar, leer el teclado, la hora, los datos) está repetido en las tres, en el mismo lugar: al cambiar de página, el programa sigue corriendo como si nada. En `brisa.asm`, `seccion comun`, `seccion 0`, `seccion 1` y `seccion 2` dicen a dónde va cada parte, y `ensamblador.js` se detiene si una usa algo que está en otra. `llama2` llama a una rutina de la tercera página y vuelve.
+El Z80 solo ve una página de programa a la vez. Por eso lo que todos usan (dibujar, leer el teclado, la hora, los datos) está repetido en las cinco, en el mismo lugar: al cambiar de página, el programa sigue corriendo como si nada. En `brisa.asm`, `seccion comun`, y de `seccion 0` a `seccion 4` dicen a dónde va cada parte, y `ensamblador.js` se detiene si una usa algo que está en otra. `llama2` llama a una rutina de la tercera página y vuelve.
+
+## Efectos
+
+Cada efecto es una lista de 72 pasos, y cada paso, unos tramos de hasta 15 puntos con su color y qué tanto cubren. `arte/ramas.py` los prepara a partir de los dibujos de `aero.py`, `enredaderas.py` y `sigilo.py`, y explica el formato. Los tramos van agrupados por el lugar donde caen: uno de los seis iconos, el vidrio del reloj o lo demás.
+
+El programa no dibuja un paso de un tirón. En cada vuelta de la espera pinta unos pocos tramos y vuelve a mirar el teclado, que en el emulador nunca espera más de 5 milésimas de segundo. Si hay una tecla apretada, o el cursor se mueve, no crece.
+
+Nada se dibuja dos veces. Los dibujos no traen puntos donde los widgets tienen letras o marco, y el icono elegido se salta. Cuando algo borra un pedazo del escritorio, se reponen solo los grupos de ese lugar, también por partes. El color de cada punto ya viene multiplicado por lo que cubre, así que mezclarlo con el fondo es una suma.
+
+Aero y Metro crecen, se quedan un rato y se recogen. Los de Sigilo nacen claros, se enfrían y se quedan.
 
 ## Sonido
 
@@ -71,7 +83,7 @@ Un archivo JSON con tus datos y tus fotos ya reducidas. Al reducirlas se pierden
 
 ## Volver a dibujar todo
 
-Hace falta una Mac: los programas de `arte` usan `sips` e `iconutil`, y las tipografías Arial y Helvetica Neue del sistema para sacar las letras de la calculadora.
+Hace falta una Mac, con Pillow y NumPy en Python para los efectos: los programas de `arte` usan `sips` e `iconutil`, y las tipografías Arial y Helvetica Neue del sistema para sacar las letras de la calculadora.
 
 ```bash
 python3 arte/dibujar.py

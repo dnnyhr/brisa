@@ -24,5 +24,11 @@ for (let i = 0; i < 200 && !document.querySelector(".calculadora strong"); i++) 
 [...document.querySelectorAll("nav button")].at(-1).click(); const c = document.querySelector("[data-campo='general|0|nombre']"); c.value = "Último cambio"; c.dispatchEvent(new Event("input", {bubbles: true})); return "ok";
 J
 corre "$tmp/cerrar.js" >/dev/null; revisa "guarda lo último al cerrar" "$(cat "$tmp/datos/datos.json")" "Último cambio"
+# Al salir con algo sin guardar en la calculadora, pregunta; «Cancelar» la deja abierta
+cat > "$tmp/salir.js" <<'J'
+for (let i = 0; i < 200 && !document.querySelector(".calculadora strong"); i++) await new Promise(r => setTimeout(r, 50));
+return globalThis.brisa.pendiente() ? "falta" : "al día";
+J
+r=$(BRISA_SALIR=salir corre "$tmp/salir.js"); revisa "sabe que hay cambios sin guardar" "$r" "falta"; revisa "pregunta antes de salir" "$r" "PREGUNTA al salir"
 echo "USB:  $(corre "$tmp/leer.js" "${1:-}" | sed 's/.*| //')"
 exit $mal

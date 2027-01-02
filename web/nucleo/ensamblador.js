@@ -76,7 +76,7 @@ export function ensamblar(texto, origen, simbolos) {
     if (op === "in") return [0xDB, ...b(a[1].slice(1, -1))];
     const giros = {rl: 0x10, rr: 0x18, sla: 0x20, srl: 0x38};
     if (en(giros, op)) return [0xCB, giros[op] | de(R8, low[0])];
-    if (op === "bit") return [0xCB, 0x40 | v(a[0]) << 3 | de(R8, low[1])];
+    if (op === "bit" || op === "res" || op === "set") return [0xCB, {bit: 0x40, res: 0x80, set: 0xC0}[op] | v(a[0]) << 3 | de(R8, low[1])];
     if (op === "exx") return [0xD9];
     if (op === "add" && low[0] === "hl") return [9 | de(R16, low[1]) << 4];
     if (op === "sbc" && low[0] === "hl") return [0xED, 0x42 | de(R16, low[1]) << 4];
@@ -95,6 +95,7 @@ export function ensamblar(texto, origen, simbolos) {
     throw Error(`no conozco la instrucción "${op}"`);
   }
   let salidas = {}, ultima = true;
+  const dadas = new Set(sim.keys());  // las que pone armar.js: repetir una haría que dos cosas distintas compartan memoria sin avisar
   for (final of [false, false, true]) {
     const fin = origen + (salidas.comun?.length ?? 0), pcs = {}; salidas = {comun: []}; seccion = "comun"; pc = origen; const vistas = new Set();
     for (const [n, clase, x, y] of lineas) {
@@ -102,7 +103,7 @@ export function ensamblar(texto, origen, simbolos) {
       try {
         if (clase === "op" && x !== "seccion") ultima = !/^(ret|jp|jr)$/.test(x) || y.length > (x === "ret" ? 0 : 1) ? /^(db|dw|align)$/.test(x) : true;
         if (x === "seccion") { if (!ultima) throw Error("lo anterior no termina aquí: seguiría en otra página"); pcs[seccion] = pc; seccion = y[0]; salidas[seccion] ??= []; pc = pcs[seccion] ?? (seccion === "cabeza" ? origen - 128 : fin); }
-        else if (clase === "equ") sim.set(x, v(y));
+        else if (clase === "equ") { if (dadas.has(x)) throw Error("ya es el nombre de otra variable"); sim.set(x, v(y)); }
         else if (clase === "etiqueta") { if (vistas.has(x)) throw Error("etiqueta repetida"); vistas.add(x); sim.set(x, pc); donde.set(x, seccion); }
         else { const c = codificar(x, y); for (const i of c) salida.push(i); pc += c.length; }
       } catch (e) { throw Error(`línea ${n}: ${x} ${y ?? ""} → ${e.message}`); }
