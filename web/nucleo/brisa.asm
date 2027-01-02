@@ -4504,20 +4504,35 @@ pega:   push de
         pop de
         ld a,(rh)
         ld (cn),a
-pg1:    ld a,(tpag)
+        ld a,(tpag)
         bit 7,a
         jr nz,pg2
-        call linea
-        jr pg3
-pg2:    ex de,hl                ; de la foto
-        ld bc,(rw)
-        call verT
-        push hl
-        call linea
-        pop de
-pg3:    ld hl,cn
+pg1:    call linea
+        ld hl,cn
         dec (hl)
         jr nz,pg1
+        ret
+pg2:    ex de,hl                ; de la foto
+pg3:    ld bc,(rw)
+        ld a,(tpag)
+        call verT
+pg4:    push hl
+        call linea
+        ld hl,cn
+        dec (hl)
+        jr z,pg6
+        ld hl,(rw)
+        add hl,de
+        ld bc,(sfe)
+        or a
+        sbc hl,bc
+        pop hl
+        jr z,pg5
+        jr nc,pg3
+pg5:    ld bc,(rw)
+        add hl,bc
+        jr pg4
+pg6:    pop de
         ret
         seccion 0
 ; Encoge la ventana hacia su icono y vuelve al escritorio
@@ -5938,12 +5953,23 @@ enpag:  ld c,a
         ex de,hl
         jp pagina
 df1:    ld bc,(rw)              ; de la foto
-        ld de,fres
-        push af
+        call verT
+        ld hl,(sfe)             ; cuantas filas mas hay seguidas, a lo seguro: tres cuartos de las paginitas de 256 que quedan
+        or a
+        sbc hl,de
         ld a,1
-        ld (de),a
-        pop af
-        jp verT
+        jr c,df2                ; paso por la RAM: solo esta
+        ld bc,(rw)
+        sbc hl,bc
+        srl h
+        add a,h
+        srl h
+        add a,h
+df2:    ld hl,fres
+        cp (hl)
+        ret nc
+        ld (hl),a
+        ret
 ; Envia rw pixeles desde DE con la paleta. DE queda despues del ultimo
 linea:  ld a,(pal)
         ld h,a
@@ -6069,18 +6095,54 @@ mezcla: call ficha              ; lo mismo, mitad y mitad con el fondo
         ld a,b
         ld (mpag),a
         ld (mptr),de
+        ld hl,0C000h
+        ld (mfi),hl
         call ventana
         ld a,(ry)
         ld (cy),a
         ld a,PH
         ld (cn),a
 mz1:    ld a,(mpag)
+        bit 7,a
+        jr nz,mz4
+        call pagina
         ld hl,(mptr)
         ld de,lbuf
         ld bc,PW
-        call copiaT
+        ldir
         ld (mptr),hl
-        ld a,(cy)
+        jr mz6
+mz4:    ld hl,(mfi)             ; de la foto: recuerda su tramo aparte, porque se lee de dos lugares a la vez
+        ld bc,PW
+        add hl,bc
+        ld de,(mfe)
+        or a
+        sbc hl,de
+        jr z,mz5
+        jr nc,mz7
+mz5:    ld hl,(mptr)
+        add hl,bc
+        ld (mptr),hl
+        ld hl,(mpp)
+        ld a,h
+        out (0Fh),a
+        ld a,l
+        out (7),a
+        ld hl,(mfi)
+        jr mz8
+mz7:    ld hl,(mptr)
+        call verT
+        ld (mptr),hl
+        ld hl,(spag)
+        ld (mpp),hl
+        ld hl,(sfe)
+        ld (mfe),hl
+        ex de,hl
+        ld bc,PW
+mz8:    ld de,lbuf
+        ldir
+        ld (mfi),hl
+mz6:    ld a,(cy)
         call dirfila
         ld a,(pal)              ; en un juego de registros los dos dibujos, en el otro los colores
         ld c,a
@@ -6141,81 +6203,129 @@ paginaT:
         bit 7,a
         ret nz
         jp pagina
-; Copia BC bytes desde HL, en la pagina A de un fondo, a DE. hl queda despues
-copiaT: bit 7,a
-        jr nz,ct1
-        call pagina
-        ldir
-        ret
-ct1:    and 127
-        push hl
-        push bc
-        call traeF
-        pop bc
-        pop hl
-        add hl,bc
-        ret
 ; de = donde ver BC bytes de la foto desde HL, en su pagina A. hl queda despues.
-; Se leen de la Flash; solo los que quedan partidos entre dos trozos o dos paginas pasan por la RAM
+; La foto va en trozos que pueden quedar en cualquier parte de la Flash. Donde esta cada uno se anota al abrir, y aqui se recuerda el tramo seguido
+; en que se esta leyendo (pagina sa, de slo a shi): mientras no se salga de el, no hay que buscar nada. Solo los puntos partidos entre dos tramos pasan por la RAM
 verT:   and 127
+        res 7,h                 ; las fichas de los dibujos dicen 8000h en adelante
         ld (fpf),a
-        push hl
-        push bc
-        add a,a
-        bit 5,h
-        jr z,vt1
-        inc a
-vt1:    ld e,a                  ; en que trozo esta
-        ld a,h
-        and 1Fh
-        ld h,a
-        push hl
+        ld e,a
+        ld a,(sa)
+        cp e
+        jr nz,vt3
+        ld de,(slo)
+        or a
+        sbc hl,de
+        add hl,de
+        jr c,vt3
+        ld de,(shi)
         add hl,bc
-        dec hl
+        or a
+        sbc hl,de
+        jr c,vt1
+        jr nz,vt2
+vt1:    add hl,de
+        push hl
+        or a
+        sbc hl,bc
+        ld de,(sdel)
+        add hl,de
+        ex de,hl
+        ld hl,(spag)
         ld a,h
-        cp 20h
+        out (0Fh),a
+        ld a,l
+        out (7),a
         pop hl
-        jr nc,vt4               ; sigue en otro trozo
-        ld (fof),hl
-        ld a,e
-        call trozo
+        ret
+vt2:    add hl,de
+        or a
+        sbc hl,bc
+vt3:    call tramoF             ; otro tramo
+        ld de,(shi)
+        add hl,bc
+        or a
+        sbc hl,de
+        jr c,vt1
+        jr z,vt1
+        add hl,de               ; partido
+        push hl
+        or a
+        sbc hl,bc
+        ld de,FILAB
+        ld a,(fpf)
+        call traeF
+        ld de,FILAB
+        pop hl
+        ret
+; El tramo seguido donde esta el lugar hl de la pagina fpf. No toca bc ni hl
+tramoF: push bc
+        push hl
+        ld a,(fpf)
+        ld (sa),a
+        add a,a
+        ld bc,0                 ; donde empieza su trozo
+        bit 5,h
+        jr z,trF1
+        inc a
+        ld b,20h
+trF1:    call trozo
         ld a,(hl)
         inc hl
         ld e,(hl)
         inc hl
         ld d,(hl)
-        ld hl,(fof)
-        add hl,de
-        ld e,a
-        ld a,h
-        cp 0C0h
-        jr c,vt2
-        sub 40h
-        ld h,a
-        inc e
-vt2:    push hl
+        ld h,d
+        ld l,e
+        or a
+        sbc hl,bc
+        ex de,hl                ; de = cuanto hay que sumar
+        ld hl,0C000h            ; donde se acaba esa pagina de la Flash
+        or a
+        sbc hl,de
+        ld (shi),hl
+        ld (slo),bc
+        ld h,b
+        ld l,c
+        ld bc,2000h
         add hl,bc
-        dec hl
-        ld a,h
-        cp 0C0h
-        pop hl
-        jr nc,vt4               ; sigue en otra pagina
-        ld a,e
-        call fisica
-        ex de,hl
-vt3:    pop bc
-        pop hl
-        add hl,bc
-        ret
-vt4:    pop bc
+        ld b,h
+        ld c,l                  ; bc = donde termina el trozo
         pop hl
         push hl
-        push bc
-        ld de,FILAB
-        ld a,(fpf)
-        call traeF
-        ld de,FILAB
-        jr vt3
+        push de
+        ld de,(shi)
+        or a
+        sbc hl,de
+        pop de
+        jr c,trF2
+        ld hl,(shi)             ; sigue en la otra pagina
+        ld (slo),hl
+        ld (shi),bc
+        ld hl,0C000h
+        add hl,de
+        ex de,hl
+        inc a
+        jr trF3
+trF2:    ld hl,(shi)
+        sbc hl,bc               ; con acarreo: si son iguales da lo mismo
+        jr c,trF3
+        ld (shi),bc
+trF3:    ld (sdel),de
+        ld hl,(shi)
+        add hl,de
+        ld (sfe),hl
+        ld e,a
+        rlca
+        and 1
+        ld d,a
+        ld a,e
+        and 127
+        ld e,a
+        ld (spag),de
+        pop hl
+        pop bc
+        ret
 ; Lo mismo desde la foto. Va en trozos de 2000h, dos por pagina, y cada trozo puede seguir en otra pagina de la Flash
 traeF:  add a,a
         bit 5,h
@@ -6745,6 +6855,9 @@ foto:   ld a,(hayf)
         ret z
         xor a
         ld (hayf),a
+        dec a
+        ld (sa),a               ; el tramo que recordaba ya no vale
+        inc a
 ff1:    ld (fch),a
         call trozo
         push hl

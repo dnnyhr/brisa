@@ -41,6 +41,10 @@ En la calculadora van hacia abajo desde la que decida el sistema.
 
 El Z80 solo ve una página de programa a la vez. Por eso lo que todos usan (dibujar, leer el teclado, la hora, los datos) está repetido en las cinco, en el mismo lugar: al cambiar de página, el programa sigue corriendo como si nada. En `brisa.asm`, `seccion comun`, y de `seccion 0` a `seccion 4` dicen a dónde va cada parte, y `ensamblador.js` se detiene si una usa algo que está en otra. `llama2` llama a una rutina de la tercera página y vuelve.
 
+## Tu foto de fondo
+
+Va aparte del programa, en 22 trozos que pueden quedar en cualquier parte del archivo. Al abrir, Brisa anota dónde está cada uno. Al dibujar ubica la primera fila y sigue de corrido hasta donde termina ese pedazo, en vez de buscar fila por fila. En el emulador, mover el selector tarda 128 ms, contra 123 con un fondo que va dentro del programa.
+
 ## Efectos
 
 Cada efecto es una lista de 72 pasos, y cada paso, unos tramos de hasta 15 puntos con su color y qué tanto cubren. `arte/ramas.py` los prepara a partir de los dibujos de `aero.py`, `enredaderas.py` y `sigilo.py`, y explica el formato. Los tramos van agrupados por el lugar donde caen: uno de los seis iconos, el vidrio del reloj o lo demás.

@@ -63,6 +63,8 @@ test("el ensamblador produce los bytes del Z80 y rechaza lo que no conoce", () =
     const teclas = ["ArrowRight", "ArrowDown", "Enter", "ArrowDown", "Escape", "ArrowLeft", "Enter", "ArrowUp", "Escape", "F2", "Escape", "F1", "ArrowDown", "Escape", "m", "ArrowDown", "Escape"];
     const anda = (D, antes) => { const c = abre(D, antes), fotos = [], idle = () => { do c.step(); while (c.pc !== D.espera); }; for (const k of teclas) { c.keys.add(TECLAS[k]); idle(); c.keys.clear(); idle(); fotos.push(c.lcd.slice()); } return fotos; }, bien = anda(dentro);
     for (const p of [0x20, 0x7C, 0x90]) assert.ok(iguales(anda(fuera, c => c.ponFoto(foto, p)), bien), `con animaciones, desde la página ${p.toString(16)}`);
+    // Los trozos regados: cada uno en su par de páginas, en otro orden y empezando en cualquier lugar
+    for (const s of [3, 7, 13, 19]) assert.ok(iguales(anda(fuera, c => foto.trozos.forEach(({nombre, datos}, k) => c.archivaVariable(nombre, datos, 0x20 + (k * s + s) % 23 * 2, 0x4000 + (k * 2731 * s + 97 * s) % 16384))), bien), `con los trozos regados, ${s}`);
     assert.ok(iguales(pasea(fuera, c => c.ponFoto(foto)), pasea(dentro)), "sin animaciones"); assert.ok(!iguales(sin, pasea(dentro)));
     const rota = cambia => c => { const t = foto.trozos.map(x => ({...x})); cambia(t); c.ponFoto({trozos: t}); };
     for (const [n, cambia] of [["falta uno", t => t.splice(7, 1)], ["falta la ficha", t => t.pop()], ["mezcla de dos fotos", t => { t[4] = otra.trozos[4]; }], ["trozos cambiados", t => { [t[2].datos, t[3].datos] = [t[3].datos, t[2].datos]; }], ["vacío", t => { t[0].datos = new Uint8Array(0); }]]) assert.ok(iguales(pasea(fuera, rota(cambia)), sin), n);
