@@ -173,6 +173,9 @@ def dibujo(k):
         ondas = "".join('<path d="M%s %sQ%s 0 %s %s" fill="none" stroke="url(#o_azulV)" stroke-width="2.600" stroke-linecap="round"/>' % (6 + 4.5 * i, -6 - 4 * i, 10 + 7.5 * i, 6 + 4.5 * i, 6 + 4 * i) for i in range(3))
         r = '<path d="M-20-6.500h7L1-17q1.500-1 1.500 1V16q0 2-1.500 1L-13 6.500h-7q-1.500 0-1.500-1.500V-5q0-1.500 1.500-1.500z"%s/>'
         return piso(-6, 19.500, 15, 3.500) + cuerpo(r, "url(#o_metal)", "#1a2733") + '<path d="M-13-6.500v13" stroke="#5f6b77" stroke-width="1"/><path d="M-20.500-5.500h8L1.500-16V-4Q-8-3-20.500 2z" fill="url(#o_brillo)" fill-opacity=".6"/>' + ondas
+    if k == "modulos":  # una pieza de rompecabezas, de vidrio
+        r = '<path d="M-17-10.500H-6.500q-1.800-7.500 4-7.500t4 7.500H12V0q7.500-1.800 7.500 4T12 8V18.500H1.500q1.800-7.500-4-7.500t-4 7.500H-17V8q-7.500 1.800-7.500-4T-17 0z" stroke-linejoin="round"%s/>'
+        return piso(-2, 20, 19, 3.5) + cuerpo(r, "url(#o_aguaV)", "#04406b") + '<path d="M-16-9.500H-5.300q-1.800-7.500 2.800-7.500T.3-9.500H11V0Q-2-2-16 5z" fill="url(#o_brillo)" fill-opacity=".7"/>'
     if k == "efectos":  # burbujas
         b = lambda x, y, r: '<circle cx="%s" cy="%s" r="%s" fill="url(#o_aguaV)" fill-opacity=".55" stroke="#0a5f96" stroke-opacity=".6" stroke-width=".8"/><circle cx="%s" cy="%s" r="%s" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1"/>' % (x, y, r, x, y, r - 1.1) + reflejo(x, y, r - 1)
         e = lambda x, y, s: '<path d="M0-6Q.8-.8 6 0 .8.8 0 6-.8.8-6 0-.8-.8 0-6z" transform="translate(%s %s) scale(%s)" fill="url(#o_sol)" stroke="#b86a04" stroke-opacity=".5" stroke-width=".5"/>' % (x, y, s)

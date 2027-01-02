@@ -1,6 +1,7 @@
 // Lleva a la calculadora lo que se escribió en el editor, y trae de vuelta las tareas que se marcaron y las notas que se escribieron allá.
 import {PERFIL, SISTEMA, DE_FABRICA, EFECTOS, empacarSistema, leerSistema, empacar, empacarNota, leerNota, claveDe, CASILLAS, ENVIADO, NOTA_ENVIADA, RECUERDO, MARCA_RECUERDO, LARGO_RECUERDO, PRIMERA_MARCA, ramNecesaria} from "../nucleo/armar.js";
 import {limpiarNota} from "../nucleo/datos.js";
+import {EFECTO_ENVIADO, TROZOS_EFECTO} from "../nucleo/escritorio.js";
 import {APP, APPVAR, ErrorCalculadora, P} from "./usb.js";
 
 // Lo que recuerda la calculadora: marca, largo y dónde empiezan las tareas marcadas. Hasta la 1.3 se llamaba BrisaCfg y no tenía el inicio automático
@@ -49,19 +50,19 @@ const iguales = (a, b) => a.length === b.length && a.every((v, i) => v === b[i])
 export const explicar = e => e.message === "tiempo" ? "La calculadora no contesta. Si tiene Brisa u otro programa abierto, sal desde su menú. Si sigue igual, apágala y enciéndela." : e.message || "No pude enviar los datos.";
 
 // enlace: ya abierto. revisado(): lo que está bien escrito ahora. poner(cambios): aplica marcas al editor. Devuelve qué pasó.
-export async function enviar(enlace, {arte, fondo, foto, perfil, enviado, documento, revisado, poner, reloj, avance = () => {}}) {
+export async function enviar(enlace, {arte, fondo, efecto, perfil, enviado, documento, revisado, poner, reloj, avance = () => {}}) {
   avance("Leyendo la calculadora…"); const lista = await enlace.variables(), hay = n => lista.find(v => v.tipo === APPVAR && v.nombre === n);
   const app = lista.some(v => v.tipo === APP && v.nombre === "Brisa"); let recuerdo = null;
   const anterior = !hay(RECUERDO) && !!hay(RECUERDO_ANTERIOR); if (hay(RECUERDO) || anterior) recuerdo = await enlace.leerVariable(anterior ? RECUERDO_ANTERIOR : RECUERDO);
   if (!app) throw Error("Esta calculadora no tiene Brisa instalada, así que no le envié nada.");
-  let limpio = revisado(); const aqui = empacar(limpio, {arte, fondo}), antes = enviado ?? {id: aqui.idTareas, tareas: limpio.tareas.map(t => [t.texto, t.fecha, t.hecha])};
+  let limpio = revisado(); const aqui = empacar(limpio, {arte}), antes = enviado ?? {id: aqui.idTareas, tareas: limpio.tareas.map(t => [t.texto, t.fecha, t.hecha])};
   const cambios = marcasNuevas(recuerdo, antes, limpio.tareas).map(([k, hecha]) => [limpio.tareas[k].i, hecha]); if (cambios.length) { poner(cambios); limpio = revisado(); }
   let notas = {traidas: 0, quitadas: [], poner: [], borrar: [], sinLugar: 0}, falloNotas = "";
   if (!anterior) {
     const alla = new Map(); for (const c of CASILLAS) if (hay(NOTA_ENVIADA + c)) { const t = leerNota(await enlace.leerVariable(NOTA_ENVIADA + c), arte); alla.set(c, limpiarNota(t ?? "") || null); }
     notas = igualarNotas(documento(), revisado().notas, alla, !!hay(ENVIADO) && !!enviado && identidad(recuerdo).id === enviado.id);
   }
-  const {bloque, idTareas} = empacar(limpio, {arte, fondo}), viejo = hay(ENVIADO), libre = (await enlace.parametros(P.RAM))[P.RAM] + (viejo && !viejo.archivada ? viejo.bytes : 0), falta = ramNecesaria(bloque.length) - libre;
+  const {bloque, idTareas} = empacar(limpio, {arte}), viejo = hay(ENVIADO), libre = (await enlace.parametros(P.RAM))[P.RAM] + (viejo && !viejo.archivada ? viejo.bytes : 0), falta = ramNecesaria(bloque.length) - libre;
   if (falta > 0) throw Error(`A la calculadora le faltan ${falta} bytes de RAM libre. Borra algún programa o archívalo, y vuelve a guardar.`);
   avance("Enviando…"); await enlace.escribirVariable(ENVIADO, bloque);
   avance("Comprobando…"); const vuelta = await enlace.leerVariable(ENVIADO); if (!iguales(vuelta, bloque)) throw Error("Los datos no llegaron completos. Vuelve a guardar.");
@@ -80,9 +81,9 @@ export async function enviar(enlace, {arte, fondo, foto, perfil, enviado, docume
     }
     conPerfil = true;
   } catch (e) { falloPerfil = porque(e); }
-  // La foto de fondo va de última: si falla, los datos ya llegaron y así queda anotado. Una Brisa anterior no la leería.
-  let conFoto = false, fallo = ""; if (foto && !anterior) try { await enviarFoto(enlace, foto, lista, avance); conFoto = true; } catch (e) { fallo = porque(e); }
-  return {anterior, notas, falloNotas, trajo, falloAjustes, conPerfil, falloPerfil, conFoto, fallo, sinRecuerdo: !recuerdo, traidas: cambios.length, hora, bytes: bloque.length, enviado: {anterior, clave: claveDe(bloque, conFoto && foto), cuando: Date.now(), sistema: ajustes ?? enviado?.sistema ?? null, perfil: conPerfil ? perfil.id : enviado?.perfil ?? 0, id: idTareas, tareas: limpio.tareas.map(t => [t.texto, t.fecha, t.hecha])}};
+  // El fondo y el efecto van de últimos: si fallan, los datos ya llegaron y así queda anotado. Una Brisa anterior no los leería.
+  let conFondo = false, fallo = ""; if (fondo && !anterior) try { await enviarTrozos(enlace, fondo, lista, t => avance("Enviando el fondo… " + t)); await ponerEfecto(enlace, efecto, lista, avance); conFondo = true; } catch (e) { fallo = porque(e); }
+  return {anterior, notas, falloNotas, trajo, falloAjustes, conPerfil, falloPerfil, conFondo, fallo, sinRecuerdo: !recuerdo, traidas: cambios.length, hora, bytes: bloque.length, enviado: {anterior, clave: conFondo ? claveDe(bloque, fondo, efecto) : claveDe(bloque), cuando: Date.now(), sistema: ajustes ?? enviado?.sistema ?? null, perfil: conPerfil ? perfil.id : enviado?.perfil ?? 0, id: idTareas, tareas: limpio.tareas.map(t => [t.texto, t.fecha, t.hecha])}};
 }
 
 const porque = e => e.message === "tiempo" ? "la calculadora dejó de contestar. Mira si su pantalla te pregunta algo" : e.message.replace(/\.$/, "");
@@ -98,17 +99,22 @@ async function enviarNotas(enlace, {borrar, poner}, doc, arte, avance) {
   enlace.tope = tope;
 }
 
-// La foto va al archivo, en trozos: así no ocupa la RAM. La ficha final va de última, y sin ella Brisa no usa los demás.
-async function enviarFoto(enlace, {trozos}, lista, avance) {
+// El fondo y el efecto van al archivo, en trozos: así no ocupan la RAM. Todos dicen de qué son, así que Brisa no usa uno a medias. Si ya están allá, no se repiten
+async function enviarTrozos(enlace, {trozos}, lista, avance) {
   const buscar = (l, n) => l.find(v => v.tipo === APPVAR && v.nombre === n), completa = l => trozos.every(t => { const v = buscar(l, t.nombre); return v?.archivada && v.bytes >= t.datos.length; }), ficha = trozos.at(-1);
   if (completa(lista) && iguales(await enlace.leerVariable(ficha.nombre), ficha.datos)) return;
   const total = trozos.reduce((n, t) => n + t.datos.length, 0), libre = await enlace.parametros(P.RAM, P.FLASH);
   if (libre[P.FLASH] < total + 65536) throw Error("no cabe en la memoria de la calculadora. Borra alguna aplicación que no uses");
-  if (libre[P.RAM] < trozos[0].datos.length + 256) throw Error("falta RAM libre para pasarla. Borra o archiva algún programa");
+  if (libre[P.RAM] < Math.max(...trozos.map(t => t.datos.length)) + 256) throw Error("falta RAM libre para pasarlo. Borra o archiva algún programa");
   const tope = enlace.tope; enlace.tope = 30000;  // archivar tarda
-  if (buscar(lista, ficha.nombre)) await enlace.escribirVariable(ficha.nombre, new Uint8Array(1), true);  // si esto se corta a la mitad, que la foto anterior no parezca entera
+  if (trozos.length > 1 && buscar(lista, ficha.nombre)) await enlace.escribirVariable(ficha.nombre, new Uint8Array(1), true);  // si esto se corta a la mitad, que lo anterior no parezca entero
   let van = 0;
-  for (const t of trozos) { avance(`Enviando la foto de fondo… ${Math.floor(van * 100 / total)} %`); await enlace.escribirVariable(t.nombre, t.datos, true); van += t.datos.length; }
-  enlace.tope = tope; avance("Comprobando…");
-  if (!completa(await enlace.variables()) || !iguales(await enlace.leerVariable(ficha.nombre), ficha.datos)) throw Error("no llegó completa");
+  for (const t of trozos) { avance(`${Math.floor(van * 100 / total)} %`); await enlace.escribirVariable(t.nombre, t.datos, true); van += t.datos.length; }
+  enlace.tope = tope; avance("comprobando");
+  if (!completa(await enlace.variables()) || !iguales(await enlace.leerVariable(ficha.nombre), ficha.datos)) throw Error("no llegó completo");
+}
+// Solo hay un efecto en la calculadora: el nuevo reemplaza al de antes, y se borra lo que sobre de él
+async function ponerEfecto(enlace, efecto, lista, avance) {
+  if (efecto) await enviarTrozos(enlace, efecto, lista, t => avance("Enviando el efecto… " + t));
+  for (let k = efecto?.trozos.length ?? 0; k < TROZOS_EFECTO; k++) { const n = EFECTO_ENVIADO + String.fromCharCode(65 + k); if (lista.some(v => v.tipo === APPVAR && v.nombre === n)) { await enlace.borrarVariable(n); if ((await enlace.variables()).some(v => v.tipo === APPVAR && v.nombre === n)) throw Error("el efecto anterior no se borró"); } }
 }

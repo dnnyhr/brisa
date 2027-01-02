@@ -95,87 +95,8 @@ def palette(count, size=256):
     return pal + [0] * (size - len(pal)), where
 
 
-def theme(source, layers):
-    """Paleta, ocho paginas de un fondo propio (cinco del fondo, dos con los iconos seleccionados y el marco de ventana) y los titulos."""
-    shown = [escena.render(s, source) for s in (False, True)]
-    plain, chosen = ([[to565(c, x, y) for x, c in enumerate(row)] for y, row in enumerate(p)] for p in shown)
-    patches = [[chosen[y0 + j][x0 + i] for j in range(PH) for i in range(PW)] for x0, y0 in SPOTS]
-    strips, names = ([[to565(c, x, y) for x, y, c in part] for part in group] for group in escena.windows(shown[0], layers))
-    count = Counter(v for part in plain + patches + strips + names for v in part)
-    pal, where = palette(count)
-
-    def packed(parts):
-        return b"".join(bytes(where[v] for v in p) for p in parts)
-    pages = [packed(plain[k:k + ROWS]) for k in range(0, H, ROWS)]
-    pages += [packed(patches[:3]), packed(patches[3:]), packed(strips)]
-    return pal, pages, packed(names), limpio(source, pal)
-
-
-def limpio(source, pal):
-    """El fondo sin nada encima, a la mitad: 160 x 120, con la misma paleta. Es el de la pantalla de inicio."""
-    px = escena.draw(escena.backdrop(source))
-    cerca = {}
-
-    def punto(v):
-        if v not in cerca:
-            a = split(v)
-            cerca[v] = min(range(len(pal)), key=lambda k: sum((w * (x - y)) ** 2 for w, x, y in zip((2, 1, 2), a, split(pal[k]))))
-        return cerca[v]
-    return bytes(punto(to565(tuple(sum(px[2 * y + j][2 * x + i][k] for j in (0, 1) for i in (0, 1)) / 4 for k in range(3)), x, y)) for y in range(H // 2) for x in range(160))
-
-
-def border(a, color, t=2):
-    x, y, w, h = a
-    return [(x, y, w, t, color), (x, y + h - t, w, t, color), (x, y + t, t, h - 2 * t, color), (x + w - t, y + t, t, h - 2 * t, color)]
-
-
-def ring(big, small, color):
-    """Lo que le falta a small para llegar a big, en cuatro rectangulos."""
-    (x, y, w, h), (a, b, c, e) = big, small
-    out = [(x, y, w, b - y, color), (x, b + e, w, y + h - b - e, color), (x, b, a - x, e, color), (a + c, b, x + w - a - c, e, color)]
-    return [r for r in out if r[2] > 0 and r[3] > 0]
-
-
 PANILLO = 2 * len(escena.APPS) + 2  # en la lista de pasos, los marcos de los widgets van despues de las apps y del menu
-
-
-def window_steps():
-    """Por app, los rectangulos para abrir y cerrar su ventana. El color 0 repone el fondo."""
-    full = (escena.WX, escena.WY, escena.WW, escena.WH)
-    edge = c565("#6fbfe6")
-    index, body = [], b""
-
-    def pack(rects):
-        nonlocal body
-        assert len(rects) < 256
-        index.append((0x8000 + 4 * (PANILLO + 2 * len(escena.WIDGETS)) + len(body), len(rects)))
-        body += b"".join(x.to_bytes(2, "little") + bytes([y, h]) + w.to_bytes(2, "little") + c.to_bytes(2, "little") for x, y, w, h, c in rects)
-    for cell in [(x, y, PW, PH) for x, y in SPOTS] + [escena.WIDGETS[2], (escena.BAR[0][1] - 11, escena.WY + escena.WH - 24, 22, 22)]:
-        steps = []  # cada paso contiene al anterior: por eso Archivos sale de justo encima de la barra
-        for t in (0, .3, .54, .72, .85, .94, 1):  # rapido al principio y suave al final
-            a, b = round(cell[0] + (full[0] - cell[0]) * t), round(cell[1] + (full[1] - cell[1]) * t)
-            c, e = round(cell[0] + cell[2] + (full[0] + full[2] - cell[0] - cell[2]) * t), round(cell[1] + cell[3] + (full[1] + full[3] - cell[1] - cell[3]) * t)
-            steps.append((a, b, c - a, e - b))
-        opening = []
-        for old, new in zip(steps, steps[1:]):
-            inner = (old[0] + 2, old[1] + 2, old[2] - 4, old[3] - 4)
-            opening += ring(new, inner if opening else (old[0] + 2, old[1] + 2, 0, 0), c565(BODY)) + border(new, edge)
-        closing = []
-        for old, new in zip(steps[::-1], steps[-2::-1]):
-            closing += ring(old, new, 0) + border(new, edge)
-        if cell[2] != PW:  # los iconos se dibujan enteros al cerrar; el widget y Archivos necesitan el fondo
-            closing.append((*cell, 0))
-        pack(opening)
-        pack(closing)
-    for rects in menu_steps():
-        pack(rects)
-    assert len(index) == PANILLO
-    for box in escena.WIDGETS:  # el marco de cada widget: ponerlo y quitarlo
-        pack(glow(*box))
-        x, y, w, h = box
-        pack([(x, y + 7, 3, h - 14, 0), (x + w - 3, y + 7, 3, h - 14, 0)] + [(x, r, 7, 7, 0) for r in (y, y + h - 7)]
-             + [(x + w - 7, r, 7, 7, 0) for r in (y, y + h - 7)] + [(x + 7, r, w - 14, 3, 0) for r in (y, y + h - 3)])
-    return b"".join(a.to_bytes(2, "little") + bytes([n, 0]) for a, n in index) + body
+DIRECTOS = escena.APPS + [("calculadora", "Cálculos")]  # en el orden en que el programa las conoce
 
 
 # Menu: marco de vidrio de MF puntos y diez filas (ocho apps, la calculadora y salir), justo encima de la barra
@@ -399,7 +320,6 @@ def tables():
         rows += [rows[-1]] * (letras.FH - len(rows))
         fg = rgb("#ffffff" if ink == "#fff" else ink)
         one += ["E_%s: db 0,2\n        dw L_%s,0,%d" % (n, n, c565(ink)), "L_%s:" % n, words(v for c in rows for v in (c565(c), c565([(x + y) / 2 for x, y in zip(c, fg)])))]
-    one += ["SITIOS:"] + ["        dw %d\n        db %d,0" % s for s in SPOTS]
     two = ["MFILAS: db " + ",".join(map(str, menu_rows()))]
     return "\n".join(one), "\n".join(two)
 
@@ -408,10 +328,72 @@ def b64(b):
     return base64.b64encode(bytes(b)).decode()
 
 
-def efectos(capa):
-    """Los efectos del escritorio, con los colores como los lleva la pantalla"""
-    lista = ramas.efectos(capa, [(x, y, PW, PH) for x, y in SPOTS])
-    return [{**e, "datos": [b64(t) for t in e["datos"]], "colores": [c565(c) for c in e["colores"]], "brillo": [c565(c) for c in e["brillo"]]} for e in lista]
+def ralo(rows):
+    """Una capa con mucho vacio: cuantos puntos vacios, cuantos no (dos bytes cada numero), y estos con sus cuatro bytes"""
+    px = [tuple(max(0, min(255, round(v))) for v in (*c, a * 255)) for r in rows for c, a in r]
+    d, i = b"", 0
+    while i < len(px):
+        j = i
+        while j < len(px) and px[j][3] == 0:
+            j += 1
+        k = j
+        while k < len(px) and px[k][3] != 0:
+            k += 1
+        d += (j - i).to_bytes(4, "little")[:3] + (k - j).to_bytes(4, "little")[:3] + bytes(v for p in px[j:k] for v in p)
+        i = k
+    return b64(d)
+
+
+def piezas():
+    """Todo lo que se puede poner en el escritorio, cada cosa por su lado: accesos (con letras claras y oscuras, sueltos y elegidos), cristales y barra"""
+    todos = [(k, n, sel, tinta) for k, n in DIRECTOS for tinta in (escena.CLARA, escena.OSCURA) for sel in (False, True)]
+    sale = []
+    for de in range(0, len(todos), 15):
+        hoja_ = todos[de:de + 15]
+        px = escena.layer("".join(escena.azulejo(k, n, i % 5 * 64, i // 5 * 80, sel, t) for i, (k, n, sel, t) in enumerate(hoja_)))
+        sale += [ralo([px[i // 5 * 80 + y][i % 5 * 64:i % 5 * 64 + PW] for y in range(PH)]) for i in range(len(hoja_))]
+    px = escena.layer(escena.reloj(0, 0) + escena.glass(120, 0, 108, 44) + escena.barra())
+    return {"accesos": [{"id": k, "nombre": n, "claro": sale[4 * i:4 * i + 2], "oscuro": sale[4 * i + 2:4 * i + 4]} for i, (k, n) in enumerate(DIRECTOS)],
+            "reloj": ralo([r[:108] for r in px[:88]]), "cristal": ralo([r[120:228] for r in px[:44]]), "barra": ralo(px[200:]), **otros_cristales()}
+
+
+def otros_cristales():
+    """Los demas widgets: lo que no se mueve de cada uno"""
+    px = escena.layer(escena.glass(0, 0, 108, 88) + escena.luna(110, 0) + escena.mes(0, 92) + escena.glass(110, 92, 108, 44) + escena.ob.icono("pomodoro", 130, 114, .66) + escena.glass(110, 140, 108, 44) + escena.ob.icono("tareas", 205, 153, .4))
+    corta = lambda x, y, h: ralo([r[x:x + 108] for r in px[y:y + h]])
+    # la pecera: las fotos, por dentro del cristal
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "pecera.json"), encoding="utf-8") as f:
+        fondo = base64.b64decode(json.load(f)["fondo"])
+    dentro = escena.layer('<rect x="1" y="1" width="106" height="86" rx="6" fill="#fff"/><rect x="1" y="1" width="106" height="86" rx="6" fill="none" stroke="#fff"/>')
+    brillo = escena.layer('<path d="M7 2.500h94q4 0 4.500 4V11Q54 19 2.500 11V6.500Q3 2.500 7 2.500z" fill="#fff" fill-opacity=".3"/>')
+    for y in range(88):
+        for x in range(108):
+            m, (c, a), (b, ba) = dentro[y][x][1], px[y][x], brillo[y][x]
+            foto = [fondo[(y * 108 + x) * 3 + k] * (1 - ba) + b[k] for k in range(3)]
+            px[y][x] = (tuple(c[k] * (1 - m) + foto[k] * m for k in range(3)), a * (1 - m) + m)
+    return {"pecera": corta(0, 0, 88), "luna": corta(110, 0, 88), "mes": corta(0, 92, 88), "pomodoro": corta(110, 92, 44), "porhacer": corta(110, 140, 44)}
+
+
+def peces():
+    """Los dos peces de la pecera, de fotos (pecera.py): tres cuadros cada uno, con su opacidad. Viajan con el fondo"""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "pecera.json"), encoding="utf-8") as f:
+        p = json.load(f)
+    return {"ancho": p["ancho"], "alto": p["alto"], "cuadros": p["cuadros"], "datos": p["peces"]}
+
+
+def paisajes():
+    """Los fondos que trae la app, sin nada encima"""
+    return [{"nombre": n, "letras": l, "rgb": b64(bytes(min(255, round(v)) for r in escena.draw(escena.backdrop(n.lower())) for c in r for v in c))} for n, l in (("Paisaje", "oscuro"), ("Noche", "claro"))]
+
+
+def marcos():
+    """Lo que no cambia de las animaciones: abrir y quitar el menu, y el marco encendido de un cristal grande y de uno chico. Rectangulos: x, y, w, h, color"""
+    return [[list(r) for r in g] for g in (*menu_steps(), glow(0, 0, 108, 88), glow(0, 0, 108, 44))]
+
+
+def efectos():
+    """Los efectos, enteros: que parte se ve la decide la app segun donde quedo cada cosa. Con los colores como los lleva la pantalla"""
+    return [{**e, "puntos": b64(e["puntos"]), "colores": [c565(c) for c in e["colores"]], "brillo": [c565(c) for c in e["brillo"]]} for e in ramas.efectos()]
 
 
 def main():
@@ -424,31 +406,24 @@ def main():
             tam = max(tam, len(b) + 1)
         fonts.append({"anchos": [w for w, _ in glyphs], "pagina": b64(index + body + bytes(80))})
     window = escena.window_layers()
-    themes = []
-    for name in ("Paisaje", "Noche"):
-        pal, pages, names, solo = theme(name.lower(), window)
-        themes.append({"nombre": name, "paleta": pal, "paginas": [b64(p) for p in pages], "titulos": b64(names), "limpio": b64(solo)})
     mask, frame, titles = window
-    # Lo que va encima de una foto: iconos, vidrio y barra. "elegidos" trae el icono con su cristal.
-    plain, chosen = (escena.layer(escena.scene(s, "foto")) for s in (False, True))
-    patches = [[chosen[y0 + j][x0 + i] for i in range(PW)] for x0, y0 in SPOTS for j in range(PH)]
     one, two = tables()
     gente = usuarios()
     art = {
         "letras": letras.LETTERS, "signos": letras.CHARS, "fuentes": fonts,
-        "pasos": b64(window_steps()), "menu": b64(menu_tiles()), "apps": b64(app_tiles()), "pomo": b64(pomo_tiles()), "bola": b64(esfera_grande()), "hojas": hojas(gente[0]), "usuarios": [[n, b64(g)] for n, g in zip(("Hoja", "Flor", "Pez", "Globo", "Cohete", "Planeta"), gente)], "temas": themes, "tablas": [one, two],
-        "efectos": efectos(layers8(plain)),
-        "opciones": [n for _, n in MENU] + [EXIT], "sitios": SPOTS, "nTitulos": len(escena.APPS), "tiras": escena.STRIPS, "lugarMenu": [MX, MY, MW, MH],
+        "marcos": marcos(), "menu": b64(menu_tiles()), "apps": b64(app_tiles()), "pomo": b64(pomo_tiles()), "bola": b64(esfera_grande()), "hojas": hojas(gente[0]), "usuarios": [[n, b64(g)] for n, g in zip(("Hoja", "Flor", "Pez", "Globo", "Cohete", "Planeta"), gente)], "fondos": paisajes(), "piezas": piezas(), "tablas": [one, two],
+        "efectos": efectos(), "peces": peces(),
+        "opciones": [n for _, n in MENU] + [EXIT], "lugares": {"accesos": SPOTS, "widgets": [list(w) for w in escena.WIDGETS], "barra": [list(b) for b in escena.BAR], "ventana": [escena.WX, escena.WY, escena.WW, escena.WH]}, "nTitulos": len(escena.APPS) + 1, "tiras": escena.STRIPS, "lugarMenu": [MX, MY, MW, MH],
         "simbolos": {
             "NFILAS": ROWS, "NPAGS": -(-H // ROWS), "PW": PW, "PH": PH, "TX": escena.TX, "TY": escena.TY, "TW": escena.TW, "TH": escena.TH,
-            "FH": letras.FH, "GTAM": tam, "CUADRO": len(letras.LETTERS), "CERO": letras.CHARS.index("0"),
+            "FH": letras.FH, "GTAM": tam, "CUADRO": len(letras.LETTERS), "CERO": letras.CHARS.index("0"), "CHICO": letras.CHARS.index("\ue005"),
             "MIX": MX + MF + 2, "MIW": MW - 2 * MF - 4, "MTX": MX + MF + 32, "MROW": MROW, "TILE": TILE, "AW": AW, "AH": AH, "NJUEGOS": len(JUEGOS), "BOLA": BOLA, "DW": DW, "DH": DH, "HI": HI, "UW": UW, "LW": LW, "LH": LH, "NFILAM": NROW, "PANILLO": PANILLO,
             "C_BODY": c565(BODY), "C_GRIS": c565(GRAY), "C_LIT": c565(LIT), "C_LITB": c565("#6db4dc"), "C_SEG": c565("#d9341c"),
             "C_SELB": c565("#5fb0dc"), "C_AHOB": c565("#e0b545"), "C_SUAVE": c565("#e0ecf4"), "C_HOY": c565("#f08a24"), "C_MANO": c565("#07477a"),
             "C_VERDE": c565("#a9f045"), "C_AMAR": c565("#ffd23f"), "C_ROJO": c565("#ff7a5c"), "C_HUECO": c565("#075084"), "C_LINEA": c565("#cfe0ea"), "C_CIELO": c565("#6fbfe6"), "C_AZUL": c565(BLUE)},
-        "capas": {"fondo": b64(layers8(plain)), "elegidos": b64(layers8(patches)), "marco": b64(layers8(frame)), "titulos": b64(layers8(titles[:20 * len(escena.APPS)])),
+        "capas": {"marco": b64(layers8(frame)), "titulos": b64(layers8(titles[:20 * (len(escena.APPS) + 2)])),
                   "mascara": b64(round(c[0]) for r in mask for c, _ in r)}}
-    assert max(len(base64.b64decode(p)) for p in [f["pagina"] for f in fonts] + [art["pasos"], art["menu"]]) <= 16384
+    assert max(len(base64.b64decode(p)) for p in [f["pagina"] for f in fonts] + [art["menu"]]) <= 16384
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(art, f, ensure_ascii=False, separators=(",", ":"))
     print("arte.json: %d KB" % (os.path.getsize(OUT) // 1024))

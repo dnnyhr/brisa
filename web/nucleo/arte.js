@@ -1,9 +1,14 @@
 // Prepara arte.json (dibujos y letras ya hechos por arte/dibujar.py)
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+// Una capa con mucho vacío: cuántos puntos vacíos, cuántos no (tres bytes cada número), y estos con sus cuatro bytes
+function ralo(s, puntos) { const d = bytes(s), o = new Uint8Array(puntos * 4), n = i => d[i] | d[i + 1] << 8 | d[i + 2] << 16; for (let i = 0, k = 0; i < d.length;) { k += n(i) * 4; const m = n(i + 3) * 4; o.set(d.subarray(i + 6, i + 6 + m), k); k += m; i += 6 + m; } return o; }
 export function abrirArte(j) {
-  return {...j, pasos: bytes(j.pasos), menu: bytes(j.menu), apps: bytes(j.apps), pomo: bytes(j.pomo), bola: bytes(j.bola), hojas: j.hojas.map(bytes), usuarios: j.usuarios.map(([n, b]) => [n, bytes(b)]),
-    efectos: j.efectos.map(e => ({...e, datos: e.datos.map(bytes)})),
+  const p = j.piezas;
+  return {...j, menu: bytes(j.menu), apps: bytes(j.apps), pomo: bytes(j.pomo), bola: bytes(j.bola), hojas: j.hojas.map(bytes), usuarios: j.usuarios.map(([n, b]) => [n, bytes(b)]),
+    efectos: j.efectos.map(e => ({...e, puntos: bytes(e.puntos)})),
     fuentes: j.fuentes.map(f => ({...f, pagina: bytes(f.pagina)})),
-    temas: j.temas.map(t => ({...t, paginas: t.paginas.map(bytes), titulos: bytes(t.titulos), limpio: bytes(t.limpio)})),
+    fondos: j.fondos.map(f => ({...f, rgb: bytes(f.rgb)})),
+    piezas: {accesos: p.accesos.map(a => ({...a, claro: a.claro.map(s => ralo(s, 4800)), oscuro: a.oscuro.map(s => ralo(s, 4800))})), ...Object.fromEntries(["reloj", "pecera", "luna", "mes"].map(k => [k, ralo(p[k], 108 * 88)])), ...Object.fromEntries(["cristal", "pomodoro", "porhacer"].map(k => [k, ralo(p[k], 108 * 44)])), barra: ralo(p.barra, 320 * 40)},
+    peces: {...j.peces, datos: bytes(j.peces.datos)},
     capas: Object.fromEntries(Object.entries(j.capas).map(([k, v]) => [k, bytes(v)]))};
 }

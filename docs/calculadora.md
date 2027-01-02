@@ -46,8 +46,9 @@ Todo lo de esta versión se ha visto solo en el emulador. En la calculadora falt
 - **El cursor.** Para dibujarse encima, lee de la pantalla lo que tapa. La lectura del controlador real puede venir desplazada, y eso no se ha medido.
 - **Los efectos.** En el emulador, el selector tarda lo mismo con efecto que sin él. Falta ver si ahí también, y cuánto tardan en crecer.
 - **El inicio de sesión** y su animación, y la velocidad de las gráficas de la Calculadora.
-- **El tamaño.** Ocupa 38 páginas, y la aplicación más grande que se ha instalado ahí tiene 28. Otra de prueba, de 61, se cortó dos veces al enviarla, pasado el 60 %, y no se sabe por qué. Puede que esta no entre tal como está.
-- **La foto de fondo** cambió de formato otra vez: después de instalar la 1.8.0 hay que enviarla de nuevo.
+- **El tamaño.** Ocupa 12 páginas, la mitad que la 1.7.0, que ya está instalada. El fondo y el efecto van aparte, en unos 200 KB del archivo.
+- **El escritorio.** El fondo cambió de formato, y ahora también Paisaje y Noche se envían desde el editor: después de instalar la 1.8.0 hay que presionar «Guardar cambios» una vez. Falta ver cuánto tarda.
+- **Los widgets.** La pecera redibuja un pez por vez; en el emulador toma unas 37 milésimas por paso. Falta ver si se mueve suave.
 
 ### Si se te olvida la clave
 
@@ -69,10 +70,10 @@ Ninguno de los dos lleva el sistema de Texas Instruments: las llamadas que Brisa
 | Qué | Cómo |
 |---|---|
 | Páginas de Flash | La primera lleva el encabezado, y ella y las cuatro que siguen, el programa; las demás, letras e imágenes. En la memoria van hacia abajo, y Brisa averigua al abrir dónde quedó. |
-| Tamaño | Unos 623 KB con los dos fondos y los nueve efectos. Tu foto va aparte, en unos 158 KB del archivo. |
-| RAM | E8C0h a F5FBh, y tus datos justo antes (cerca de 1 KB), en la zona libre entre `FPS` y `OPS`. Si no hay sitio, avisa con el error de memoria del sistema y no empieza. |
-| Lo que recuerda | Las tareas marcadas y el fondo van en la variable `BrisaAju`. Si está archivada, no la toca. |
-| Ajustes | Cursor, inicio de sesión, efecto, animaciones, encendido, sonidos y la huella de la clave van en `BrisaSis`. Los escribe Brisa o el editor. |
+| Tamaño | Unos 197 KB. Aparte, unos 178 KB del fondo y hasta 21 KB del efecto. |
+| RAM | E740h a F5FBh, y tus datos justo antes (cerca de 1 KB), en la zona libre entre `FPS` y `OPS`. Si no hay sitio, avisa con el error de memoria del sistema y no empieza. |
+| Lo que recuerda | Las tareas marcadas van en la variable `BrisaAju`. Si está archivada, no la toca. |
+| Ajustes | Cursor, inicio de sesión, efecto, animaciones, encendido, sonidos, los módulos apagados y la huella de la clave van en `BrisaSis`. Los escribe Brisa o el editor. |
 | Foto de perfil | `BrisaUsu`, archivada. Solo la cambia el editor. |
 | Calculadora | Las últimas cuentas, la función y las medidas de la gráfica van en `BrisaCal`. |
 | Notas | Cada una es una variable archivada, de `BrisaNA` a `BrisaNT`. Las de la Papelera van de `BrisaPA` a `BrisaPT`. |
@@ -98,21 +99,23 @@ El programa trae unos datos de fábrica, pero si encuentra la variable `BrisaDat
 5. Pone el reloj con la hora de tu equipo, y lo lee para confirmarlo.
 6. Iguala las notas de los dos lados y lee de vuelta cada una que escribe.
 7. Iguala los ajustes de `BrisaSis` y, si cambió, envía la foto de perfil.
-8. Si tu fondo es una foto y la calculadora no tiene esa misma, la envía.
+8. Si cambiaste el fondo, el acomodo o el efecto, los envía, y borra lo que sobre del efecto anterior.
 
-No escribe ninguna otra variable. Si la última Brisa que abriste en la calculadora es anterior a la 1.4, manda los datos y avisa que esa no los lee, sin enviar notas ni foto.
+No escribe ninguna otra variable. Si la última Brisa que abriste en la calculadora es anterior a la 1.4, manda los datos y avisa que esa no los lee, sin enviar notas ni fondo.
 
 Una nota que escribiste en la calculadora nunca se pisa: si la misma cambió en los dos lados, quedan las dos.
 
 Al abrir, Brisa revisa la marca, el formato y el tamaño de `BrisaDat` antes de copiarla a la RAM. Si está dañada, usa los datos de fábrica. También la lee si la archivas.
 
-## La foto de fondo
+## El fondo y el efecto
 
-Una foto no cabe en la RAM, así que va al archivo en 22 variables, de `BrisaFA` a `BrisaFV`: 21 trozos de hasta 8 KB y una ficha con la paleta y el nombre. Todas llevan la misma huella. Brisa solo usa la foto si están las 22, archivadas y con la misma huella; si no, muestra Paisaje.
+El fondo no cabe en la RAM, así que va al archivo en 24 variables, de `BrisaFA` a `BrisaFX`: 23 trozos de hasta 8 KB y una ficha con los colores, los lugares y el nombre. Todas llevan la misma huella. Brisa solo lo usa si están las 24, archivadas y con la misma huella; si no, dice que falta el fondo y que se envía desde la app.
 
-Al cambiar de foto, el editor primero anula la ficha anterior y escribe la nueva de última. Así, si el envío se corta, no queda una mezcla de dos fotos que parezca entera. La calculadora guarda una foto a la vez.
+Al cambiarlo, el editor primero anula la ficha anterior y escribe la nueva de última. Así, si el envío se corta, no queda una mezcla de dos fondos que parezca entera. La calculadora guarda uno a la vez.
 
-Brisa lee los puntos directo de la Flash, fila por fila. Abrir tarda 0,8 s en lugar de 0,6 s.
+El efecto va en hasta cuatro variables, de `BrisaEA` a `BrisaED`. Si falta una, o se hizo para otro acomodo, el escritorio se queda quieto.
+
+Brisa lee los puntos directo de la Flash, fila por fila.
 
 El protocolo está en `web/editor/usb.js`, sin dependencias, y es el mismo para la app de Mac y el navegador. En la app los bytes pasan por `mac/Enlace.swift`, y en el navegador por WebUSB.
 

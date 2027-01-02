@@ -53,33 +53,53 @@ def backdrop(theme):
         s = '<rect width="133" height="96" fill="url(#nsky)"/><circle cx="55" cy="10" r="26" fill="url(#aura)"/>'
         s += "".join('<circle cx="%d" cy="%d" r="%s" fill="#fff" fill-opacity=".9"/>' % (x, y, .35 + (x % 3) * .15) for x, y in STARS)
         s += hills("n1", "n2")
-    else:  # una foto: el fondo lo pone la app
-        return ""
     return '<g transform="scale(2.406 2.52)">%s</g>' % s  # las burbujas las mueve el programa
 
 
-def scene(selected, theme):
-    s = backdrop(theme)
-    ink, halo = ("#04305a", "#fff") if theme == "paisaje" else ("#fff", "#03223f")
+CLARA, OSCURA = ("#fff", "#03223f"), ("#04305a", "#fff")  # letras y halo de los iconos: claras para fotos y noche, oscuras para el paisaje
+
+
+def azulejo(kind, name, x, y, selected, tinta):
+    """Un acceso directo, en su cuadro de PW x PH desde x, y; elegido, con su cristal"""
+    (ink, halo), s = tinta, ""
     if selected:
-        for x, y in SPOTS:
-            box = 'x="%s" y="%s" width="%s" height="%s"' % (x + 2, y + 2, PW - 4, PH - 4)
-            s += '<rect %s rx="8" fill="#fff" fill-opacity=".26"/>' % box
-            s += '<rect x="%s" y="%s" width="%s" height="%s" rx="6" fill="url(#gl)"/>' % (x + 4, y + 4, PW - 8, PH * .42)
-            s += '<ellipse cx="%s" cy="%s" rx="26" ry="14" fill="url(#puff)" fill-opacity=".6"/>' % (x + PW / 2, y + PH - 10)
-            s += '<rect %s rx="8" fill="none" stroke="#0a6fb8" stroke-opacity=".75" stroke-width="2"/>' % box
-            s += '<rect x="%s" y="%s" width="%s" height="%s" rx="6.8" fill="none" stroke="#fff" stroke-opacity=".95" stroke-width="1.1"/>' % (
-                x + 3.6, y + 3.6, PW - 7.2, PH - 7.2)
-    for kind, name, x, y in ICONS:
-        s += '<ellipse cx="%d" cy="%d" rx="22" ry="6" fill="url(#shadow)"/>' % (x, y + 20) + ob.icono(kind, x, y, .94, True)
-        s += text(name, x, y + 37, 12, halo, extra='stroke="%s" stroke-width="2.6" stroke-opacity=".6"' % halo)
-        s += text(name, x, y + 37, 12, ink)
-    # Fecha, hora, manecillas y textos los escribe el programa encima.
-    s += glass(204, 8, 108, 88) + '<circle cx="258" cy="43" r="30" fill="#4cc3ee"/><circle cx="258" cy="43" r="28" fill="#f6fdff"/>'
-    s += '<ellipse cx="258" cy="29" rx="21" ry="12" fill="#8fdcf5" fill-opacity=".35"/>'
-    s += "".join('<path d="M258 18v3.5" transform="rotate(%d 258 43)" stroke="#5aa9cf" stroke-width="1.4"/>' % a for a in range(0, 360, 30))
-    s += glass(*WIDGETS[1]) + glass(*WIDGETS[2])
-    s += '<rect x="4" y="206" width="312" height="30" rx="10" fill="url(#bar)"/><rect x="9" y="207.5" width="302" height="8" rx="4" fill="url(#wg)"/>'
+        box = 'x="%s" y="%s" width="%s" height="%s"' % (x + 2, y + 2, PW - 4, PH - 4)
+        s += '<rect %s rx="8" fill="#fff" fill-opacity=".26"/>' % box
+        s += '<rect x="%s" y="%s" width="%s" height="%s" rx="6" fill="url(#gl)"/>' % (x + 4, y + 4, PW - 8, PH * .42)
+        s += '<ellipse cx="%s" cy="%s" rx="26" ry="14" fill="url(#puff)" fill-opacity=".6"/>' % (x + PW / 2, y + PH - 10)
+        s += '<rect %s rx="8" fill="none" stroke="#0a6fb8" stroke-opacity=".75" stroke-width="2"/>' % box
+        s += '<rect x="%s" y="%s" width="%s" height="%s" rx="6.8" fill="none" stroke="#fff" stroke-opacity=".95" stroke-width="1.1"/>' % (
+            x + 3.6, y + 3.6, PW - 7.2, PH - 7.2)
+    x, y = x + PW // 2, y + 29
+    s += '<ellipse cx="%d" cy="%d" rx="22" ry="6" fill="url(#shadow)"/>' % (x, y + 20) + ob.icono(kind, x, y, .94, True)
+    s += text(name, x, y + 37, 12, halo, extra='stroke="%s" stroke-width="2.6" stroke-opacity=".6"' % halo)
+    return s + text(name, x, y + 37, 12, ink)
+
+
+def reloj(x=204, y=8):
+    """El cristal de la hora y la fecha, con su caratula. Fecha, hora y manecillas las pone el programa."""
+    c, d = x + 54, y + 35
+    s = glass(x, y, 108, 88) + '<circle cx="%d" cy="%d" r="30" fill="#4cc3ee"/><circle cx="%d" cy="%d" r="28" fill="#f6fdff"/>' % (c, d, c, d)
+    s += '<ellipse cx="%d" cy="%d" rx="21" ry="12" fill="#8fdcf5" fill-opacity=".35"/>' % (c, d - 14)
+    return s + "".join('<path d="M%d %dv3.5" transform="rotate(%d %d %d)" stroke="#5aa9cf" stroke-width="1.4"/>' % (c, d - 25, a, c, d) for a in range(0, 360, 30))
+
+
+def luna(x, y):
+    """La luna llena. La parte oscura la pone el programa, segun el dia"""
+    s = glass(0, 0, 108, 88) + '<linearGradient id="lcielo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050f30"/><stop offset=".65" stop-color="#153a72"/><stop offset="1" stop-color="#2f78a8"/></linearGradient><radialGradient id="lluz"><stop offset=".6" stop-color="#cfe9ff" stop-opacity=".5"/><stop offset="1" stop-color="#cfe9ff" stop-opacity="0"/></radialGradient>'
+    s += '<radialGradient id="lcara" cx=".4" cy=".34" r=".72"><stop offset="0" stop-color="#fffdf0"/><stop offset=".6" stop-color="#f1ecd2"/><stop offset="1" stop-color="#c3bda3"/></radialGradient><rect x="3" y="3" width="102" height="82" rx="5.5" fill="url(#lcielo)"/><circle cx="54" cy="36" r="38" fill="url(#lluz)"/>'
+    s += "".join('<circle cx="%s" cy="%s" r="%s" fill="#fff" fill-opacity=".9"/>' % v for v in ((11, 12, .9), (20, 30, .6), (13, 51, .8), (95, 15, .7), (89, 33, .9), (99, 47, .6), (84, 58, .6), (24, 62, .6)))
+    s += '<circle cx="54" cy="36" r="27" fill="url(#lcara)"/>' + "".join('<ellipse cx="%s" cy="%s" rx="%s" ry="%s" fill="#a9a58f" fill-opacity="%s"/>' % v for v in ((44, 27, 8, 6.5, .42), (58, 23, 6, 4.5, .34), (62, 35, 7, 6, .4), (47, 42, 6.5, 5, .3), (66, 47, 4, 3, .32), (54, 54, 5, 3, .26), (36, 38, 3, 4, .3)))
+    s += '<path d="M7 6h94q1 0 1 1.500V11Q54 16 6 11V7.500Q6 6 7 6z" fill="#fff" fill-opacity=".2"/>'
+    return '<g transform="translate(%s %s)">%s</g>' % (x, y, s)
+
+
+def mes(x, y):
+    return glass(x, y, 108, 88) + '<rect x="%s" y="%s" width="98" height="14" rx="4" fill="#fff" fill-opacity=".2"/>' % (x + 5, y + 5)
+
+
+def barra():
+    s = '<rect x="4" y="206" width="312" height="30" rx="10" fill="url(#bar)"/><rect x="9" y="207.5" width="302" height="8" rx="4" fill="url(#wg)"/>'
     s += '<rect x="9" y="210" width="74" height="22" rx="9" fill="url(#btn)"/><rect x="12" y="211" width="68" height="8" rx="4" fill="url(#wg)"/>'
     s += '<path d="M24 212.5q8.6 9.8 5.8 13.6a6.4 6.4 0 0 1-11.6 0q-2.8-3.8 5.8-13.6z" fill="#fff"/>' + text("Menú", 56, 226, 14)
     for k, x in BAR:
@@ -104,10 +124,6 @@ def draw(body):
              for x in range(W)] for y in range(H)]
 
 
-def render(selected, theme="paisaje"):
-    return draw(scene(selected, theme))
-
-
 # Ventana de vidrio: WX..WX+WW con sombra; el cuerpo liso lo pinta el programa.
 WX, WY, WW, WH = 2, 2, 316, 204
 BX, BY, BW, BH = 11, 34, 298, 162
@@ -121,24 +137,6 @@ def layer(body):
     back = '<rect width="320" height="240" fill="%s"/>' + body
     dark, light = draw(back % "#000"), draw(back % "#fff")
     return [[(d, 1 - max(0, sum(l) - sum(d)) / 765) for d, l in zip(a, b)] for a, b in zip(dark, light)]
-
-
-def over(top, below):
-    return [[tuple(min(255, c + (1 - alpha) * b) for c, b in zip(color, under)) for (color, alpha), under in zip(r, q)] for r, q in zip(top, below)]
-
-
-def blur(rows, radius=4, times=2):
-    def line(v):
-        n, chans = len(v), []
-        for c in zip(*v):
-            total = [0]
-            for x in c:
-                total.append(total[-1] + x)
-            chans.append([(total[min(n, k + radius + 1)] - total[max(0, k - radius)]) / (min(n, k + radius + 1) - max(0, k - radius)) for k in range(n)])
-        return list(zip(*chans))
-    for _ in range(times):
-        rows = [list(r) for r in zip(*map(line, zip(*map(line, rows))))]
-    return rows
 
 
 def window_layers():
@@ -159,32 +157,11 @@ def window_layers():
     s += '<path d="M285 8.2l8 7.6M293 8.2l-8 7.6" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>'
     # Los titulos en una hoja, cada uno en su cuadro de TW x TH
     t = ""
-    for i, (kind, name) in enumerate(APPS):
+    for i, (kind, name) in enumerate(APPS + [("calculadora", "Calculadora")]):
         a, b = i % 2 * 160, i // 2 * 40
         t += '<ellipse cx="%s" cy="%s" rx="%s" ry="10" fill="url(#puff)"/>' % (a + 24 + len(name) * 3.4, b + 10, min(48, 14 + len(name) * 4.2))
         t += ob.icono(kind, a + 11, b + 10, .42) + text(name, a + 25, b + 15.2, 13, "#08263f", "start")
     return mask, layer(s), layer(t)
-
-
-def windows(plain, layers):
-    """Marco (cuatro tiras: arriba, izquierda, derecha, abajo) y los titulos ya mezclados."""
-    mask, frame, titles = layers
-    soft = blur([list(r) for r in plain])
-    under = [[tuple(b * a + p * (1 - a) for b, p in zip(q, v)) for q, v, (_, a) in zip(r, o, m)] for r, o, m in zip(soft, plain, solid(mask))]
-    glass_ = over(frame, under)
-    strips = [[(x, y, glass_[y][x]) for y in range(sy, sy + sh) for x in range(sx, sx + sw)] for sx, sy, sw, sh in STRIPS]
-    names = []
-    for i in range(len(APPS)):
-        a, b = i % 2 * 160, i // 2 * 40
-        part = [r[a:a + TW] for r in titles[b:b + TH]]
-        done = over(part, [r[TX:TX + TW] for r in glass_[TY:TY + TH]])
-        names.append([(TX + x, TY + y, done[y][x]) for y in range(TH) for x in range(TW)])
-    return strips, names
-
-
-def solid(mask):
-    """La mascara blanca: su transparencia es la cantidad de blanco."""
-    return [[(c, c[0] / 255) for c, _ in r] for r in mask]
 
 
 STRIPS = ((WX, WY, WW, BY - WY), (WX, BY, BX - WX, BH), (BX + BW, BY, WX + WW - BX - BW, BH), (WX, BY + BH, WW, WY + WH - BY - BH))

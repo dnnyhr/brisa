@@ -98,6 +98,7 @@ haysitio:
         jr lleno
 hayDatos:
         call foto
+        call efec
         xor a
         ld (quieto),a
         ld a,3
@@ -105,7 +106,7 @@ hayDatos:
         call lcdReg
         ld hl,^calibra
         call llama3
-        xor a
+        ld a,(LPRIM)
         ld (sel),a
         call recuerda
         call ponS
@@ -131,6 +132,10 @@ hayDatos:
         jr nz,in2
         xor a
 in2:    ld (son),a
+        ld a,(hayf)
+        or a
+        jp z,sinFondo
+        ld a,(son)
         or a
         jp z,escritorio
 ; La pantalla de inicio, si se pidio
@@ -158,46 +163,7 @@ recuerda:
         ld (burb),a
         ld (anim),a
         ld (auto),a
-re1:    ld hl,(idfon)
-        ld de,IDLISTA           ; cambia si esta Brisa trae otros fondos o si llega otra foto
-        add hl,de
-        ld de,(fid)
-        add hl,de
-        ex de,hl
-        ld hl,(gtem)
-        or a
-        sbc hl,de
-        jr z,re2
-        ld (gtem),de
-        ld de,IDFONDOS          ; el fondo elegido en el editor; si no esta, el primero
-        ld bc,NTEMAS*256
-re5:    ld a,(de)
-        inc de
-        ld l,a
-        ld a,(de)
-        inc de
-        ld h,a
-        push de
-        ld de,(idfon)
-        or a
-        sbc hl,de
-        pop de
-        jr z,re6
-        inc c
-        djnz re5
-        ld c,0
-        ld a,(hayf)
-        or a
-        jr z,re6
-        ld hl,(fnid)
-        ld de,(idfon)
-        or a
-        sbc hl,de
-        jr nz,re6
-        ld c,NTEMAS
-re6:    ld a,c
-        ld (tema),a
-re2:    ld hl,(gtar)
+re1:    ld hl,(gtar)
         ld de,(idtar)
         or a
         sbc hl,de
@@ -218,6 +184,25 @@ re3:    push de
 re4:    djnz re3
         ret
 
+; Sin un fondo entero no hay escritorio: lo dice, y sale con cualquier tecla o a los dos minutos
+sinFondo:
+        @c 0 0 320 120 #f7fcff
+        @c 0 120 320 120 #f7fcff
+        @t NEG 40 84 "Falta el fondo de Brisa"
+        @t TXT 40 110 "Conecta la calculadora y, en la app"
+        @t TXT 40 128 "de Brisa, usa "Guardar cambios"."
+        ld hl,1000
+sF1:    push hl
+        call duerme
+        call leer
+        pop hl
+        or a
+        jp nz,fuera
+        dec hl
+        ld a,h
+        or l
+        jr nz,sF1
+        jp fuera
 escritorio:
         call usaTema
         call completo
@@ -260,7 +245,7 @@ b2:     ld e,a                  ; flechas
         add a,e
         ld e,a
         ld d,0
-        ld hl,MOVER-1
+        ld hl,LMOV-1
         add hl,de
         ld a,(hl)
         cp 254
@@ -300,40 +285,77 @@ clicE:  sub 16
         ld (sel),a
         call marcar
         jp bucle
-zonasE: call zona0              ; los seis iconos y los tres widgets
+zonasE: call zona0              ; cada cosa del escritorio, con su numero
         xor a
 zE1:    push af
+        call hayL
+        jr z,zE2
+        pop af
+        push af
         call rectA
         pop af
+        push af
         call zonaA
+zE2:    pop af
         inc a
-        cp 6
+        cp NLUGAR
         jr nz,zE1
-        ld hl,204
-        ld (rx),hl
-        ld hl,108
-        ld (rw),hl
-        ld a,8
-        ld (ry),a
-        ld a,88
-        ld (rh),a
-        ld a,6
-        call zonaA
-        ld a,102
-        ld (ry),a
-        ld a,44
-        ld (rh),a
-        ld a,7
-        call zonaA
-        ld a,152
-        ld (ry),a
-        ld a,8
-        jp zonaA
-; Por cada lugar: abajo, izquierda, derecha y arriba. 0 a 5 iconos, 6 reloj, 7 clase, 8 pendiente; 254 nada, 255 menu
-MOVER:  db 3,254,1,254, 4,0,2,254, 5,1,6,254
-        db 255,254,4,0, 255,3,5,1, 255,4,7,2
-        db 7,2,254,254, 8,5,254,6, 255,5,254,7
-minuto: call limpia             ; cambio el minuto
+        ret
+; Los lugares: 0 a 5 accesos, 6 reloj, 7 clase, 8 pendiente, 9 pomodoro, 10 pecera, 11 tareas, 12 luna, 13 mes. Donde va cada uno, a donde lleva cada flecha desde el (254 nada, 255 menu) y que abre
+; lo decide la app, y llega con el fondo: LSIT (columna, fila y un cero), LMOV, LAPP (que app abre cada acceso) y LDE (que acceso tiene cada app)
+sitio:  add a,a                 ; hl = donde va A
+        add a,a
+        ld e,a
+        ld d,0
+        ld hl,LSIT
+        add hl,de
+        ret
+hayL:   call sitio              ; z: en ese lugar no hay nada
+        inc hl
+        inc hl
+        ld a,(hl)
+        inc a
+        ret
+; Los cristales se escriben como si estuvieran en la orilla derecha, su lugar de fabrica; wox y woy dicen cuanto se movio el A
+ponW:   push af
+        call sitio
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
+        inc hl
+        ld c,(hl)
+        ld hl,-204
+        add hl,de
+        ld (wox),hl
+        pop af
+        ld e,a
+        ld d,0
+        ld hl,FABY-6
+        add hl,de
+        ld a,c
+        sub (hl)
+        ld (woy),a
+        ret
+FABY:   db 8,102,152,8,8,8,8,8
+enC:    ld hl,(wox)             ; como en, pero en su cristal
+        add hl,de
+        ex de,hl
+        ld hl,woy
+        add a,(hl)
+        call en
+        ld hl,(wox)
+        ld de,308
+        add hl,de
+        ld (lim),hl
+        ret
+minuto: ld a,1                  ; cambio el minuto: la pecera sigue igual, y la luna y el mes, si es el mismo dia
+        ld (wmin),a
+        call minutoT
+        xor a
+        ld (wmin),a
+        ret
+minutoT:
+        call limpia             ; todos
         call widgets
 marcaW: ld a,(sel)              ; el marco, solo si esta en un widget
         cp 6
@@ -343,12 +365,25 @@ marcaW: ld a,(sel)              ; el marco, solo si esta en un widget
 entra:  ld a,(sel)
         cp 6
         jp z,calendario
-        jr c,ent1
-        cp 7
-        jr z,ent2
-        ld a,6
+        jr nc,ent3
+        ld e,a
+        ld d,0
+        ld hl,LAPP
+        add hl,de
+        ld a,(hl)
 ent1:   ld (app),a
-        jp abrir
+        cp 8
+        jp nz,abrir
+ent4:   ld a,S_ABRE             ; la Calculadora
+        ld (son),a
+        ld a,4
+        ld hl,^calcu
+        jp ve
+ent3:   cp 9
+        jr nc,ent5
+        cp 7
+        ld a,6
+        jr nz,ent1
 ent2:   ld hl,sig               ; la clase que va despues
         ld a,(hl)
         xor 1
@@ -356,6 +391,32 @@ ent2:   ld hl,sig               ; la clase que va despues
         call limpiaC
         call marcar
         jp bucle
+ent5:   jr z,ent7
+        cp 11
+        ld a,4                  ; las tareas
+        jr z,ent1
+        ld a,(sel)
+        jr nc,ent6
+        ld a,90                 ; los peces se alborotan
+        ld (pzm),a
+        jp bucle
+ent6:   cp 13
+        jp z,calendario
+        ld hl,wlun              ; la luna: su nombre, o cuanto falta para que este llena
+        ld a,(hl)
+        xor 1
+        ld (hl),a
+        ld a,12
+        call rectA
+        call fondoQ
+        call wLun
+        call marcar
+        jp bucle
+ent7:   ld a,S_ABRE             ; el Pomodoro
+        ld (son),a
+        ld a,2
+        ld hl,^pomo
+        jp ve
 ; App de la tecla 9 a 12 (F2 a F5)
 deF:    ld e,a
         ld d,0
@@ -381,8 +442,12 @@ anillo: ld b,a                  ; van en la pagina de los pasos, despues de los 
         ret
 
 ; ---------------------------------------------------------------- Menu
-menu:   ld a,3                  ; sigue el segundero, pero no lo que crece
-        ld (viva),a
+menu:   ld a,(LTAPA)
+        or a
+        ld a,3                  ; sigue el segundero, pero no lo que crece
+        jr z,me0
+        xor a                   ; hay un cristal debajo del menu: nada se mueve hasta que se cierre
+me0:    ld (viva),a
         xor a
         ld (mn),a
         ld a,PANILLO*4-8        ; el paso que abre el menu
@@ -401,7 +466,9 @@ me1:    push af
 me2:    call espera
         or a
         jr nz,me3
-        call minuto
+        ld a,(LTAPA)
+        or a
+        call z,minuto
         jr me2
 me3:    cp 16
         jr nc,meZ
@@ -447,20 +514,23 @@ me7:    ld a,(mn)
         jp z,fuera
         ld (app),a
         call quita
-        ld a,(app)
-        cp 6
-        jr nc,me10
-        push af                 ; el seleccionador pasa a la app elegida
+        call deApp
+        jr z,me10
+        push af                 ; el seleccionador pasa a la app elegida, si tiene acceso
         call desmarca
         pop af
         ld (sel),a
 me10:   call marcar
         ld a,(app)
-        cp 8
-        jp nz,abrir
-        ld a,4                  ; la Calculadora
-        ld hl,^calcu
-        jp ve
+        jp ent1
+deApp:  ld a,(app)              ; a = el acceso de la app puesta. z: no tiene
+        ld e,a
+        ld d,0
+        ld hl,LDE
+        add hl,de
+        ld a,(hl)
+        cp 255
+        ret
 me8:    xor a
 me9:    push af                 ; otra tecla de la barra: cierra el menu y la atiende
         call quita
@@ -485,7 +555,11 @@ efBit:  call unBit
         ld (hl),a
         ret
 quita:  ld a,PANILLO*4-4        ; y el que lo cierra
-        jp animb
+        call animb
+        ld a,(LTAPA)
+        or a
+        ret z
+        jp minutoT
 opfila: ld (it),a               ; fila A del menu
         ld e,a
         ld d,0
@@ -878,22 +952,39 @@ apZ:    sub 16                  ; clic en una casilla
         ld (hl),a
         jr ap6
 ap9:    ld a,(hd)
-        or a
-        jr z,ap8
-        cp 1
-        jr z,ap10
+        call modA
+        jr c,ap8
+        ld a,(hd)
         call ficA
         jp lanza
-ap8:    ld a,S_ABRE
+ap8:    ld a,S_ABRE             ; una de las de Brisa
         ld (son),a
-        ld a,2
-        ld hl,^pomo
+        ld hl,3
+        add hl,de
+        ld a,(hl)
+        inc hl
+        call apunta
         jp ve
-ap10:   ld a,S_ABRE
-        ld (son),a
-        ld a,4
-        ld hl,^calcu
-        jp ve
+; de = ficha de la app A de Brisa (bit de su modulo, nombre, pagina, donde empieza, hoja, y su cuadro suelto y elegido). Sin acarreo: es del sistema
+modA:   ld hl,nma
+        cp (hl)
+        ret nc
+        ld e,a
+        ld d,0
+        ld hl,mlis
+        add hl,de
+        ld a,(hl)
+        ld e,a
+        add a,a
+        add a,a
+        add a,a
+        add a,e
+        ld e,a
+        ld hl,MODAPP
+        add hl,de
+        ex de,hl
+        scf
+        ret
 PASOA:  db 4,255,1,252          ; abajo, izquierda, derecha, arriba
 
 ficA:   ld l,a                  ; hl = nombre de la app A
@@ -907,10 +998,29 @@ ficA:   ld l,a                  ; hl = nombre de la app A
 
 ; Pregunta al sistema que apps hay, menos esta
 buscaA: call normal
-        ld a,2                  ; las dos primeras son el Pomodoro y la Calculadora, que vienen con Brisa
-        ld (napp),a
-        xor a
+        xor a                   ; primero las que vienen con Brisa, si su modulo no esta apagado
+        ld (nma),a
         ld (aik),a
+        ld bc,NMODA*256
+        ld hl,MODAPP
+        ld de,mlis
+bA2:    ld a,(mapag)
+        and (hl)
+        jr nz,bA3
+        ld a,c
+        ld (de),a
+        inc de
+        ld a,(nma)
+        inc a
+        ld (nma),a
+bA3:    push de
+        ld de,9
+        add hl,de
+        pop de
+        inc c
+        djnz bA2
+        ld a,(nma)
+        ld (napp),a
         ld hl,OP1
         ld (hl),14h
         ld b,10
@@ -1006,13 +1116,14 @@ cz3:    ld (aik),a
         pop hl
         call estilo
         ld a,(it)
-        or a
-        @s "Pomodoro"
+        call modA
+        jr nc,cz8
+        ex de,hl
+        inc hl
+        call apunta
         ld b,0
-        jr z,cz4
-        cp 1
-        @s "Cálculos"
-        jr z,cz4
+        jr cz4
+cz8:    ld a,(it)
         call ficA
         ld de,PACMAN
         call igual8
@@ -1062,28 +1173,34 @@ cz5:    add hl,de
         ld (ry),a
         ld a,AH
         ld (rh),a
-        pop hl
         ld a,(it)
-        cp 2
+        call modA
+        pop hl
         jp nc,pintaJ
-        or a                    ; el del Pomodoro y el de la Calculadora llevan sus propios colores
-        jr nz,cz7
-        call coloresP
+        ld hl,6                 ; las de Brisa llevan sus propios colores
+        add hl,de
+        ld c,(hl)
+        inc hl
         ld a,(aik)
         or a
-        ld hl,512
         jr z,cz6
-        ld hl,512+(AW*AH)
-cz6:    call pintaJ
+        inc hl
+cz6:    ld b,(hl)
+        push bc
+        ld a,c
+        cp 255
+        push af
+        call z,coloresP
+        pop af
+        call nz,coloresH
+        pop bc
+        inc b
+        ld hl,512-(AW*AH)
+        ld de,AW*AH
+cz7:    add hl,de
+        djnz cz7
+        call pintaJ
         jp coloresJ
-cz7:    ld a,2
-        call coloresH
-        ld a,(aik)
-        or a
-        ld hl,512+(AW*AH)
-        jr z,cz6
-        ld hl,512+(AW*AH*4)
-        jr cz6
 PACMAN: db 80,97,99,77,97,110,32,32
 SOLITA: db 83,111,108,105,116,97,105,114
 ; buf = el nombre hl, de las letras del sistema a las de Brisa, sin espacios al final y sin pasarse de la casilla
@@ -1521,7 +1638,7 @@ cd4:    ld hl,PX                ; cierra: repone lo que habia debajo
         ld a,PHI
         ld (rh),a
         call fondo
-        call minuto
+        call minutoT
         xor a
         ld (enapp),a
         inc a
@@ -2498,7 +2615,8 @@ trasSis:
         ld a,3
         ld hl,1038h
         call lcdReg
-        jp foto
+        call foto
+        jp efec
 ; ---------------------------------------------------------------- Escribir una nota
 ; NOTA = letras, nfin = donde terminan, ncur = cursor, ntop = donde empieza lo que se ve.
 ; RENG = donde empieza cada uno de los ocho renglones a la vista y el que sigue; 0 si no hay
@@ -3354,80 +3472,55 @@ signo:  push bc
 en1:    ld hl,(lch)
         jp (hl)
 
-        seccion 0
         seccion comun
-elTema: add a,a                 ; hl = ficha del fondo A
-        add a,a
-        ld e,a
-        ld d,0
-        ld hl,TEMAS
-        add hl,de
-        ret
-        seccion comun
-cpt:    push hl                 ; compara A con cuantos fondos hay
-        ld hl,ntem
-        cp (hl)
-        pop hl
-        ret
-        seccion comun
-usaTema:
-        ld a,(tema)
-        call cpt
-        jr c,ut1
-        xor a                   ; la foto que se usaba ya no esta
-        ld (tema),a
-ut1:    ld hl,DIBUJOS-(DPF*4)   ; sus dibujos sueltos: DPF fichas por fondo, y las de la foto al final
-        ld de,DPF*4
-        ld b,a
-        inc b
-ut3:    add hl,de
-        djnz ut3
-        ld (dibus),hl
-        cp NTEMAS
-        jr nz,ut2
+usaTema:                        ; el unico fondo que hay, el que envio la app
         ld a,FOTO
         ld (fpag),a
         ld a,PALF/256
         ld (pal),a
         ret
-ut2:    call elTema
-        ld a,(hl)
-        ld (fpag),a
-        inc hl
-        ld a,(hl)
-        ld (pal),a
-        ret
 
         seccion 0
 ; ---------------------------------------------------------------- Widgets del escritorio
-limpia: ld hl,204               ; los tres cristales, sin lo que hay entre ellos
-        ld (rx),hl
-        ld hl,108
-        ld (rw),hl
-        ld a,8
-        ld (ry),a
-        ld a,88
-        ld (rh),a
+limpia: ld a,6                  ; los cristales, sin lo que hay entre ellos
+liA:    push af
+        call tocaW
+        jr z,liB
+        pop af
+        push af
+        call rectA
         call fondoQ
+liB:    pop af
+        inc a
+        cp NLUGAR
+        jr nz,liA
         ld a,6                  ; el del reloj es el unico con algo que crece detras
-        call efBit
-        ld a,152
-        ld (ry),a
-        ld a,44
-        ld (rh),a
-        call fondoQ
-        jr limC
+        jp efBit
+tocaW:  ld c,a                  ; z: no hay que pintar el lugar A: no esta, o cambio el minuto y a el no le importa
+        call hayL
+        ret z
+        ld a,(wmin)
+        or a
+        jr z,tw1
+        ld a,c
+        cp 10
+        ret z
+        cp 12
+        jr c,tw1
+        ld a,(dia)
+        ld hl,wdia
+        cp (hl)
+        ret
+tw1:    or 1
+        ret
 limpiaC:                        ; solo el de la clase
         call limC
         jp datosw
-limC:   ld hl,204
-        ld (rx),hl
-        ld a,102
-        ld (ry),a
-        ld hl,108
-        ld (rw),hl
-        ld a,44
-        ld (rh),a
+limC:   ld a,7
+        call hayL
+        ret z
+        ld a,7
+        call rectA
         jp fondoQ
 
         seccion comun
@@ -3516,11 +3609,18 @@ PILA:   db 3
 
         seccion 0
 widgets:
+        call widgA
+        jp widgB
+widgA:  ld a,6
+        call hayL
+        jr z,datosw
+        ld a,6
+        call ponW
         call manos
         ld a,0FFh               ; el segundero se dibuja en el siguiente paso
         ld (sgv),a
         call letras
-        jp datosw
+        jr datosw
 letras: call fecha
         @p WID 0 0
         call nuevo
@@ -3531,9 +3631,13 @@ letras: call fecha
         @s " "
         call pon
         call diames
-        ld hl,buf
+        ld hl,(wox)
         ld de,258
-        ld a,77
+        add hl,de
+        ex de,hl
+        ld a,(woy)
+        add a,77
+        ld hl,buf
         jp centro
 manos:  ld hl,C_MANO
         ld (mcol),hl
@@ -3561,10 +3665,15 @@ wi3:    ld b,14
         call mano
         ret
 datosw: call proxima
+        ld a,7
+        call hayL
+        jp z,wi5
+        ld a,7
+        call ponW
         ld a,(pj)
         cp 0FFh
         jr nz,wi4
-        @t WID 211 116 "Sin clases"
+        @w WID 211 116 "Sin clases"
         jp wi5
 wi4:    ld a,(sig)
         or a
@@ -3597,8 +3706,8 @@ wi13:   dec a
         @s "Después "
         call pon
         jr wi15
-wi14:   @t WIL 211 106 "Libertad"
-        @p WIN 211 124
+wi14:   @w WIL 211 106 "Libertad"
+        @v WIN 211 124
         ld a,(pj)
         or a
         @s "Nada más hoy"
@@ -3641,11 +3750,9 @@ wi17:   call cuando
 wi15:   ld a,10
         call campo
         call pon
-wi19:   @p WIL 211 106
+wi19:   @v WIL 211 106
         call vuelca
-        @p WID 211 124
-        ld hl,308
-        ld (lim),hl
+        @v WID 211 124
         ld a,4
         call campo
         call texto
@@ -3656,12 +3763,17 @@ wi19:   @p WIL 211 106
         ld a,6
         call campo
         call texto
-wi5:    call examen
+wi5:    ld a,8
+        call hayL
+        ret z
+        ld a,8
+        call ponW
+        call examen
         ld a,(eh)
         or a
         jr nz,wi6
-        @t WID 211 157 "Libre"
-        @t WIN 211 174 "Sin pendientes"
+        @w WID 211 157 "Libre"
+        @w WIN 211 174 "Sin pendientes"
         ret
 wi6:    call nuevo
         call tipoP
@@ -3688,12 +3800,663 @@ wi7:    @s ": "
         jr c,wi8
         call nuevo
         call faltan
-wi8:    @p WID 211 157
+wi8:    @v WID 211 157
         call vuelca
-        @p WIN 211 174
+        @v WIN 211 174
         ld a,4
         call campoP
         jp texto
+
+; ---------- Los demas: pomodoro, pecera, tareas, luna y mes. Lo que no cambia de cada uno ya viene en el fondo
+widgB:  call wPom
+        call wPez
+        call wTar
+        call wLun
+        call wMes
+        ld a,(dia)
+        ld (wdia),a
+        ret
+
+; Pomodoro: que hace y cuanto le falta
+wPom:   ld a,9
+        call hayL
+        ret z
+        ld a,9
+        call ponW
+        ld a,(fase)
+        ld (wfas),a
+        or a
+        @s "Pomodoro"
+        jr z,wp1
+        rla
+        @s "En pausa"
+        jr c,wp1
+        and 2
+        @s "Trabajo"
+        jr nz,wp1
+        @s "Descanso"
+wp1:    push hl
+        @v WIL 242 13
+        pop hl
+        call texto
+wpT:    call nuevo
+        ld a,(prest)
+        ld (wseg),a
+        ld a,(fase)
+        or a
+        ld a,(pmt)
+        ld c,0
+        jr z,wp3
+        ld hl,(prest)
+        ld de,60
+        ld b,0
+wp2:    or a
+        sbc hl,de
+        jr c,wp4
+        inc b
+        jr wp2
+wp4:    add hl,de
+        ld c,l
+        ld a,b
+wp3:    push bc
+        call num2
+        @s ":"
+        call pon
+        pop bc
+        ld a,c
+        call num2
+        @v WID 242 31
+        jp vuelca
+; Cada vuelta, en el escritorio: si cambio el segundo, los numeros; si paso a otra cosa, todo
+wTic:   ld a,9
+        call hayL
+        ret z
+        ld a,(fase)
+        ld hl,wfas
+        cp (hl)
+        jr nz,wt1
+        or a
+        ret z
+        ld a,(prest)
+        ld hl,wseg
+        cp (hl)
+        ret z
+        ld a,9
+        call ponW
+        call tapaW
+        jr wpT
+wt1:    ld a,9
+        call ponW
+        call tapaW
+        ld a,9
+        call rectA
+        call fondoQ
+        call wPom
+        ld a,(sel)
+        cp 9
+        ret nz
+        jp marcar
+tapaW:  ld hl,(wox)             ; quita el cursor, si esta encima
+        ld de,204
+        add hl,de
+        ld a,(woy)
+        add a,8
+        ld b,a
+        ld a,108
+        jp tapa
+
+; Tareas: cuantas faltan y la primera
+wTar:   ld a,11
+        call hayL
+        ret z
+        ld a,11
+        call ponW
+        call pendientes
+        ld a,(tn)
+        or a
+        jr nz,wr1
+        @w WIL 211 13 "Todo listo"
+        @w WIN 211 30 "Nada por hacer"
+        ret
+wr1:    call nuevo
+        ld a,(tn)
+        call num
+        @s " por hacer"
+        call pon
+        @v WIL 211 13
+        call vuelca
+        @v WID 211 30
+        ld hl,(tp)
+        call apunta
+        jp texto
+
+; Luna: la edad sale de contar lunaciones de 29.53 dias; en treintaidosavos de dia son 945. Hace 36 cada 1063 dias, y tres treintaidosavos mas
+wLun:   ld a,12
+        call tocaW
+        ret z
+        ld a,12
+        call ponW
+        ld hl,(dia)
+        ld de,1063
+        ld b,255
+wl1:    inc b
+        or a
+        sbc hl,de
+        jr nc,wl1
+        add hl,de
+        repite 5
+        add hl,hl
+        fin
+        ld de,718               ; la primera luna nueva
+        add hl,de
+        ld a,b
+        add a,a
+        add a,b
+        ld e,a
+        ld d,0
+        or a
+        sbc hl,de
+        ld de,945
+wl2:    or a
+        sbc hl,de
+        jr nc,wl2
+        add hl,de
+        push hl
+        ld de,15                ; c = en cual de las 63 partes va: 0 nueva, 31 llena
+        ld c,255
+wl3:    inc c
+        or a
+        sbc hl,de
+        jr nc,wl3
+        ld a,(wlun)
+        or a
+        jr nz,wl6
+        ld hl,LFAS-3
+        ld de,3
+wl4:    add hl,de
+        ld a,c
+        cp (hl)
+        jr nc,wl4
+        inc hl
+        call apunta
+        pop de
+        call nuevo2
+        jr wl8
+wl6:    pop de                  ; cuanto falta para la llena
+        ld hl,472+16
+        or a
+        sbc hl,de
+        jr nc,wl7
+        ld de,945
+        add hl,de
+wl7:    repite 3
+        add hl,hl
+        fin
+        ld a,h                  ; entre 32
+        push bc
+        push af
+        call nuevo
+        pop af
+        or a
+        @s "Llena hoy"
+        jr z,wl9
+        dec a
+        @s "Llena mañana"
+        jr z,wl9
+        inc a
+        push af
+        @s "Llena en "
+        call pon
+        pop af
+        call num
+        @s " d"
+wl9:    call pon
+        pop bc
+wl8:    push bc
+        @p WID 0 0
+        call medioW
+        ld a,(woy)
+        add a,77
+        ld hl,buf
+        call centro
+        pop bc
+; La sombra, fila por fila: la orilla es el ancho de la fila por el coseno de la fase
+        ld b,0
+        ld hl,LCOS
+        add hl,bc
+        ld a,(hl)
+        ld (pzg),a
+        xor a
+        ld (cn),a
+ws1:    ld hl,LANC
+        ld a,(cn)
+        ld e,a
+        ld d,0
+        add hl,de
+        ld b,(hl)               ; medio ancho
+        push bc
+        ld a,(pzg)
+        ld e,a
+        ld hl,0
+ws2:    add hl,de
+        djnz ws2
+        add hl,hl
+        pop bc
+        ld a,c                  ; antes del cuarto creciente y despues del menguante, la sombra pasa de la mitad
+        cp 16
+        jr c,ws3
+        cp 47
+        jr nc,ws3
+        ld a,b
+        sub h
+        jr ws4
+ws3:    ld a,b
+        add a,h
+ws4:    jr z,ws6
+        ld e,a                  ; e = largo de la sombra
+        ld d,0
+        ld (rw),de
+        ld a,c
+        cp 32
+        ld a,0
+        jr c,ws5
+        ld a,b                  ; menguando, la sombra va a la derecha
+        add a,a
+        sub e
+ws5:    sub b                   ; de -b a b
+        push bc
+        add a,64                ; para sumar sin signo
+        ld e,a
+        ld hl,204+54-64
+        add hl,de
+        ld de,(wox)
+        add hl,de
+        ld (rx),hl
+        ld a,(woy)
+        add a,17
+        ld hl,cn
+        add a,(hl)
+        ld (ry),a
+        ld a,1
+        ld (rh),a
+        ld de,C_NOCHE
+        call caja
+        pop bc
+        ld a,(rw)               ; y un punto a medias entre la luz y la sombra
+        ld e,a
+        ld a,b
+        add a,a
+        sub e
+        jr c,ws6
+        cp 2
+        jr c,ws6
+        push bc
+        ld hl,(rx)
+        ld d,0
+        ld a,c
+        cp 32
+        jr c,ws7
+        ld de,-1
+ws7:    add hl,de
+        ld (rx),hl
+        ld hl,1
+        ld (rw),hl
+        ld de,C_PENUM
+        call caja
+        pop bc
+ws6:    ld hl,cn
+        inc (hl)
+        ld a,(hl)
+        cp 55
+        jp nz,ws1
+        ret
+nuevo2: push hl                 ; buf = el texto hl
+        call nuevo
+        pop hl
+        jp pon
+medioW: ld hl,(wox)             ; de = el centro del cristal
+        ld de,258
+        add hl,de
+        ex de,hl
+        ret
+
+; Mes: los dias en numeros chicos. Hoy, en un cuadro; los que tienen un pendiente, en verde
+wMes:   ld a,13
+        call tocaW
+        ret z
+        ld a,13
+        call ponW
+        call fecha
+        ld a,(ms)
+        ld (cmes),a
+        ld hl,MESLARGO
+        call tabla
+        call nuevo2
+        @p WID 0 0
+        call medioW
+        ld a,(woy)
+        add a,13
+        ld hl,buf
+        call centro
+        ld a,(dm)
+        dec a
+        ld e,a
+        ld d,0
+        ld hl,(dia)
+        or a
+        sbc hl,de
+        ld (cdi),hl
+        call semana
+        ld (ccol),a
+        ld a,(woy)
+        add a,30
+        ld (fy),a
+wm1:    ld hl,(cdi)
+        call fechaDe
+        ld a,(ms)
+        ld hl,cmes
+        cp (hl)
+        jp nz,fecha
+        call hayPen
+        ld hl,E_WIN
+        jr nz,wm2
+        ld hl,E_WIL
+wm2:    call estilo
+        call nuevo
+        ld a,(dm)
+        ld b,CHICO-1
+wm3:    inc b
+        sub 10
+        jr nc,wm3
+        add a,10+CHICO
+        ld c,a
+        ld a,b
+        cp CHICO
+        call nz,car
+        ld a,c
+        call car
+        call medioM
+        ld a,(fy)
+        ld hl,buf
+        call centro
+        ld hl,(cdi)
+        ld de,(dia)
+        or a
+        sbc hl,de
+        call z,hoyM
+        ld hl,(cdi)
+        inc hl
+        ld (cdi),hl
+        ld a,(ccol)
+        inc a
+        cp 7
+        jr c,wm4
+        ld a,(fy)
+        add a,10
+        ld (fy),a
+        xor a
+wm4:    ld (ccol),a
+        jr wm1
+medioM: ld hl,(wox)             ; de = centro de la columna
+        ld de,204+13
+        add hl,de
+        ld de,14
+        ld a,(ccol)
+        or a
+        jr z,mm2
+mm1:    add hl,de
+        dec a
+        jr nz,mm1
+mm2:    ex de,hl
+        ret
+hoyM:   call medioM             ; un cuadro alrededor
+        ld hl,-7
+        add hl,de
+        ld (rx),hl
+        ld hl,14
+        ld (rw),hl
+        ld a,(fy)
+        ld (ry),a
+        ld a,1
+        ld (rh),a
+        call hm1
+        ld a,(ry)
+        add a,10
+        ld (ry),a
+        call hm1
+        ld a,(fy)
+        ld (ry),a
+        ld hl,1
+        ld (rw),hl
+        ld a,11
+        ld (rh),a
+        call hm1
+        ld hl,(rx)
+        ld de,13
+        add hl,de
+        ld (rx),hl
+hm1:    ld de,C_AMAR
+        jp caja
+
+; Pecera: dos peces que van y vienen. pez1 y pez2: columna, hacia donde va (1 a la derecha) y cuantos pasos lleva
+wPez:   ld a,10
+        call tocaW
+        ret z
+        ld a,10
+        call ponW
+        xor a
+        call pzDib
+        ld a,1
+        jr pzDib
+pzFic:  ld hl,pez1
+        or a
+        ld bc,54*256
+        jr z,pf1
+        ld hl,pez2
+        ld bc,14*256+1
+pf1:    ld a,(hl)               ; la primera vez
+        or a
+        ret nz
+        ld (hl),b
+        inc hl
+        ld (hl),c
+        dec hl
+        ret
+peces:  ld a,10
+        call hayL
+        ret z
+        ld hl,pzt
+        ld a,(hl)
+        or a
+        jr z,pzA
+        dec (hl)
+        ret
+pzA:    ld (hl),RITPEZ
+        ld a,10
+        call ponW
+        ld a,(pzi)
+        xor 1
+        ld (pzi),a
+        call pzFic
+        ld a,(pzm)
+        or a
+        ld c,1
+        jr z,pzB
+        dec a
+        ld (pzm),a
+        ld c,3
+pzB:    inc hl
+        ld a,(hl)
+        dec hl
+        or a
+        ld a,(hl)
+        jr nz,pzE
+        sub c
+        cp 9
+        jr nc,pzG
+        ld b,1
+        jr pzH
+pzE:    add a,c
+        cp 68
+        jr c,pzG
+        ld b,0
+pzH:    inc hl
+        ld (hl),b
+        dec hl
+pzG:    ld (hl),a
+        inc hl
+        inc hl
+        inc (hl)
+        ld a,(pzi)
+; El pez A, con el agua de alrededor: asi se borra solo donde estaba
+pzDib:  ld (pzf),a
+        call pzFic
+        ld e,(hl)
+        inc hl
+        ld a,(hl)
+        ld (pzg),a
+        inc hl
+        ld c,(hl)
+        ld d,0
+        ld hl,(wox)
+        add hl,de
+        ld de,201
+        add hl,de
+        ld (rx),hl
+        ld a,c                  ; sube y baja un poco
+        rrca
+        rrca
+        rrca
+        and 7
+        cp 5
+        jr c,pz8
+        ld b,a
+        ld a,8
+        sub b
+pz8:    ld hl,woy
+        add a,(hl)
+        add a,21
+        ld b,a
+        ld a,c                  ; la cola: abierta, a medias, cerrada, a medias
+        rrca
+        rrca
+        and 3
+        cp 3
+        jr nz,pz9
+        ld a,1
+pz9:    ld hl,PECES             ; los dos peces vienen con el fondo, en su ultima pagina
+        ld de,PEZW*PEZH
+        or a
+        jr z,pz0
+pzI:    add hl,de
+        dec a
+        jr nz,pzI
+pz0:    ld a,(pzf)
+        or a
+        ld a,b
+        jr z,pzJ
+        ld de,PEZW*PEZH*3
+        add hl,de
+        add a,24
+pzJ:    ld (ry),a
+        ld (cy),a
+        ld de,APAL              ; el cuadro, a la RAM: la Flash hace falta para el agua
+        ld b,PEZH
+pzK:    push bc
+        push de
+        ld bc,PEZW
+        ld a,FOTO+11
+        call verT               ; de = donde se ve; hl ya avanzo
+        pop bc
+        push hl
+        ex de,hl
+        ld d,b
+        ld e,c
+        ld bc,PEZW
+        ldir
+        pop hl
+        pop bc
+        djnz pzK
+        ld hl,APAL
+        ld a,(pzg)
+        or a
+        jr z,pzL
+        ld hl,APAL+PEZW-1       ; hacia la derecha, cada fila al reves
+pzL:    ld (pzs),hl
+        ld hl,PEZW+6
+        ld (rw),hl
+        ld a,PEZH+2
+        ld (rh),a
+        ld (cn),a
+        ld hl,(rx)              ; el cursor se quita solo si el pez pasa por ahi
+        ld a,(ry)
+        ld b,a
+        ld a,PEZW+6
+        call tapa
+        call ventana
+wpz1_:  ld a,(cy)
+        call dirfila
+        ld a,(cn)
+        cp PEZH+2
+        jr z,pzV
+        dec a
+        jr z,pzV
+        ld a,(pal)
+        ld h,a
+        ld b,3
+        call pzP
+        exx
+        ld hl,(pzs)
+        ld bc,1
+        ld a,(pzg)
+        or a
+        jr z,wpz2_
+        ld bc,-1
+wpz2_:  exx
+        ld b,PEZW
+pz3:    ld a,(de)
+        inc de
+        exx
+        ld d,a
+        ld a,(hl)               ; 0 es agua; si no, un color de los mismos del fondo
+        add hl,bc
+        or a
+        jr nz,pz5
+        ld a,d
+pz5:    exx
+        ld l,a
+        ld a,(hl)
+        out (lcdDat),a
+        inc h
+        ld a,(hl)
+        out (lcdDat),a
+        dec h
+        djnz pz3
+        ld b,3
+        call pzP
+        ld hl,(pzs)
+        ld de,PEZW
+        add hl,de
+        ld (pzs),hl
+        jr pz7
+pzV:    call linea
+pz7:    ld hl,cy
+        inc (hl)
+        ld hl,cn
+        dec (hl)
+        jr nz,wpz1_
+        ret
+pzP:    ld a,(de)               ; b puntos de agua
+        inc de
+        ld l,a
+        ld a,(hl)
+        out (lcdDat),a
+        inc h
+        ld a,(hl)
+        out (lcdDat),a
+        dec h
+        djnz pzP
+        ret
 
 ; Manecilla: C = minuto (0 a 59), B = largo, A = grosor
 mano:   ld (gro),a
@@ -3723,13 +4486,16 @@ ma1:    push bc
         call parte
         ld de,257
         add hl,de
+        ld de,(wox)
+        add hl,de
         ld (rx),hl
         ld hl,(ay)
         ld de,(dy)
         add hl,de
         ld (ay),hl
         call parte
-        ld a,l
+        ld a,(woy)
+        add a,l
         add a,42
         ld (ry),a
         ld a,(gro)
@@ -3854,7 +4620,7 @@ cu1:    ld hl,DIACORTO
         call tabla
         jp pon
 
-        seccion 1
+        seccion comun
 ; tn = tareas sin hacer, tp = la primera
 pendientes:
         xor a
@@ -4486,7 +5252,7 @@ dibujo: add a,a
         add a,a
         ld e,a
         ld d,0
-        ld hl,(dibus)
+        ld hl,DIBUJOS
         add hl,de
         ld a,MENUP
         call pagina
@@ -4575,11 +5341,20 @@ ce2:    call deF
 ce1:    ld a,(anim)
         or a
         jp z,escritorio
-        ld b,1
+        ld a,(burb)             ; se apago el efecto: lo que ya habia crecido fuera de la ventana tambien se va
+        or a
+        jr nz,ce4
+        ld a,(efcual)
+        or a
+        jr z,ce4
+        xor a
+        ld (efcual),a
+        ld (efpas),a
+        jp escritorio
+ce4:    ld b,1
         call anima
-        ld a,(app)              ; se abrio sin seleccionar su icono: hay que reponerlo
-        cp 6
-        jr nc,ce3
+        call deApp              ; se abrio sin seleccionar su acceso: hay que reponerlo
+        jr z,ce3
         ld hl,sel
         cp (hl)
         jr z,ce3
@@ -4594,10 +5369,12 @@ anima:  ld a,(app)
         add a,b
         add a,a
         add a,a
-animb:  ld l,a                  ; A = paso por 4
-        ld h,80h
+animb:  ld l,a                  ; A = paso por 4. Estan en la pagina ANIMP del fondo: dependen de donde va cada cosa
+        ld h,0
+        ld bc,4
         ld a,ANIMP
-        call pagina
+        call verT
+        ex de,hl
         ld e,(hl)
         inc hl
         ld d,(hl)
@@ -4605,12 +5382,14 @@ animb:  ld l,a                  ; A = paso por 4
         ld b,(hl)
         ex de,hl
 an1:    push bc
+        ld bc,8
         ld a,ANIMP
-        call pagina
+        call verT
+        push hl
+        ex de,hl
         ld de,lbuf
         ld bc,8
         ldir
-        push hl
         ld hl,(lbuf)
         ld (rx),hl
         ld a,(lbuf+2)
@@ -5016,18 +5795,26 @@ es9:    ld (volver),a
         ld a,13
         jp es4
 es3:    ld a,(viva)
-        ld hl,anim
-        and (hl)
+        or a
         call nz,^paso           ; solo en el escritorio y el menu, que van en esa pagina
         jp esB
 
         seccion 0
 ; ---------------------------------------------------------------- Escritorio en movimiento
-paso:   ld hl,ritmo
+paso:   call wTic
+        ld a,(anim)
+        or a
+        ret z
+        ld hl,ritmo
         dec (hl)
         jr nz,pa3
         ld (hl),24
-        ld a,(sg)               ; segundero
+        ld a,6                  ; segundero, si hay reloj
+        call hayL
+        jr z,pa3
+        ld a,6
+        call ponW
+        ld a,(sg)
         ld hl,sgv
         cp (hl)
         jr z,pa3
@@ -5036,8 +5823,12 @@ paso:   ld hl,ritmo
         jr z,pa2
         ld c,a
         push bc
-        ld hl,228
-        ld b,13
+        ld hl,(wox)
+        ld de,228
+        add hl,de
+        ld a,(woy)
+        add a,13
+        ld b,a
         ld a,60
         call tapa
         pop bc
@@ -5056,10 +5847,14 @@ pa2:    ld a,(sg)
 pa3:    ld a,(viva)             ; con el menu abierto, lo que crece espera
         dec a
         ret nz
+        call peces
         ld a,(burb)
         or a
         ret z
-; ---------- Lo que crece: aero, metro y sigilo (burb = 1 en adelante). Los datos y su formato, en arte/ramas.py
+        ld a,(efnum)
+        or a
+        ret z
+; ---------- Lo que crece. Solo esta el efecto que envio la app (efnum), en sus propias AppVars; burb dice si se usa. El formato, en escritorio.js
 ; En cada vuelta se dibujan solo unos pocos tramos y se vuelve a mirar el teclado: nunca hay que esperar a que termine un paso.
 ; Mientras hay una tecla apretada, o el cursor se mueve, no crece. Nunca pasa por el icono elegido ni por lo escrito
 ; efest: 0 crece, 1 vivo, 2 se recoge. efpas = pasos a la vista; efcon = por donde va el brillo; efesp = si toca enfriar; efvue = vueltas
@@ -5087,25 +5882,6 @@ ef4:    ld a,(efcual)
         ld (efrep),a
         ld (efhay),a
         ld (efacu),a
-        ld a,e                  ; 128 bytes de mezclas cada uno
-        dec a
-        ld e,a
-        ld l,0
-        srl a
-        ld h,a
-        rr l
-        ld bc,EFCOLS
-        add hl,bc
-        ld (efcol),hl
-        ld l,e                  ; y sus 16 puntos mas usados
-        ld h,0
-        add hl,hl
-        add hl,hl
-        add hl,hl
-        add hl,hl
-        ld bc,EFNIB
-        add hl,bc
-        ld (efnib),hl
 ef0:    ld a,(efsuc)            ; se borro algo: hay que reponer lo que ya crecio ahi
         or a
         jr z,ef1
@@ -5293,34 +6069,24 @@ efRap:  call efAbre
 efR2:   ld a,223
 efR3:   ld (efvel),a
         ret
-efAbre: ld b,a
+efAbre: ld (efnp),a
         ld a,c
         ld (efmod),a
         and 2                   ; las mezclas con brillo van 64 mas adelante
         rrca
         rrca
         rrca
-        ld hl,efcol
-        add a,(hl)
+        add a,EFCOLL
         ld (efq),a
-        push bc
-        xor a
-        call efTro
-        pop bc
-        ld e,b
-        ld d,0
-        push hl
-        ld bc,PASOSF*2
-        add hl,bc
-        add hl,de
-        ld a,(hl)
+        ld bc,PASOSF*2          ; cuantos tramos por vuelta
+        call efTab
+        call lee
         ld (efvel),a
-        pop hl
-        add hl,de
-        add hl,de
-        ld e,(hl)
-        inc hl
-        ld d,(hl)
+        ld a,(efnp)             ; y donde empieza
+        ld c,a
+        ld b,0
+        call efTab
+        call lee2
         ld a,d
         rlca
         rlca
@@ -5332,25 +6098,30 @@ efAbre: ld b,a
         and 3Fh
         ld d,a
         add hl,de
+        call efCru
         ld (efpt),hl
         xor a
         ld (efgr),a
         inc a
         ld (efhay),a
         ret
+efTab:  push bc                 ; hl = lo que hay en el lugar bc + el paso, desde el principio del efecto, con su pagina puesta
+        xor a
+        call efTro
+        pop bc
+        add hl,bc
+        ld a,(efnp)
+        ld c,a
+        ld b,0
+        add hl,bc
+        jr efCru
 efTro:  ld e,a                  ; pone la pagina del trozo A del efecto; hl = donde empieza
-        ld a,(efcual)           ; caben hasta cuatro trozos por efecto
-        add a,a
         add a,a
         add a,e
-        add a,a
-        add a,a
         ld e,a
         ld d,0
-        ld hl,FEFEC-16
+        ld hl,EFTAB
         add hl,de
-        ld a,MENUP
-        call pagina
         ld a,(hl)
         ld (efpag),a
         inc hl
@@ -5358,7 +6129,54 @@ efTro:  ld e,a                  ; pone la pagina del trozo A del efecto; hl = do
         inc hl
         ld d,(hl)
         ex de,hl
-        jp pagina
+        ld a,(efpag)
+        jp fisica
+; Un trozo puede empezar en una pagina de la Flash y seguir en la otra
+efCru:  ld a,h
+        cp 0C0h
+        ret c
+        sub 40h
+        ld h,a
+        ld a,(efpag)
+        inc a
+        ld (efpag),a
+        jp fisica
+; Ya cerca del final de la pagina, lo que sigue se lee de una copia en la RAM, que junta las dos
+efCer:  ld a,h
+        cp 0BFh
+        ret c
+        ld a,l
+        cp 0E8h
+        ret c
+        push bc
+        push de
+        push hl
+        ld de,-EFBUF
+        add hl,de
+        ld (efdel),hl
+        pop hl
+        ld de,EFBUF
+        ld b,24
+eR1:    call lee
+        ld (de),a
+        inc de
+        djnz eR1
+        ld hl,EFBUF
+        pop de
+        pop bc
+        ret
+efVue:  ld a,h                  ; y de la copia se vuelve al lugar que toca
+        cp 0C0h
+        ret c
+        push de
+        ld de,(efdel)
+        add hl,de
+        pop de
+        ld a,h
+        cp 0C0h
+        ld a,(efpag)
+        jp c,fisica
+        jr efCru
 efPan:  push bc                 ; la pantalla entera: despues basta con decir donde empieza cada tramo
         ld hl,0
         ld a,50h
@@ -5396,15 +6214,19 @@ efVa:   ld a,(efgr)             ; z si ese grupo cae donde no hay que pintar
 efDib:  xor a
         ld (rw+1),a
         ld a,(efpag)
-        call pagina
+        call fisica
         ld hl,(efpt)
         ld a,(efgr)
         or a
         jr z,gd1z
         call efVa               ; pudo elegirse ese icono mientras tanto
         jr nz,gd2z
-gd0:    ld hl,(efgua)
-gd1z:    ld a,(hl)
+gd0:    ld a,(efpag+1)
+        ld (efpag),a
+        call fisica
+        ld hl,(efgua)
+gd1z:    call efCer
+        ld a,(hl)
         inc hl
         ld (efgr),a
         or a
@@ -5413,9 +6235,20 @@ gd1z:    ld a,(hl)
         inc hl
         ld d,(hl)
         inc hl
+        call efVue
         push hl
-        add hl,de
-        ld (efgua),hl
+        add hl,de               ; donde empieza el otro grupo: pagina y lugar
+        ld a,(efpag)
+        ld e,a
+        ld a,h
+        cp 0C0h
+        jr c,gd6z
+        sub 40h
+        ld h,a
+        inc e
+gd6z:    ld (efgua),hl
+        ld a,e
+        ld (efpag+1),a
         pop hl
         call efVa
         jr z,gd0
@@ -5426,14 +6259,17 @@ gd2z:    ld a,(efgr)
         rrca
         and 1
         ld (rx+1),a
-gd3z:    ld a,(hl)
+gd3z:    call efCer
+        ld a,(hl)
         or a
         inc hl
-        jr z,gd1z
+        jr z,gd4z
         call efTra
         djnz gd3z
         ld (efpt),hl
         ret
+gd4z:    call efVue
+        jr gd1z
 gd5z:    ld (efhay),a
         ret
 ; Un tramo: A = su primer byte, hl = lo que sigue
@@ -5462,7 +6298,7 @@ et2:    ld (efy),a
         ld (rx),a
         ld de,lbuf
         exx
-        ld hl,(efnib)
+        ld hl,EFNIB
         ld a,(efq)
         ld e,a                  ; e' = donde empiezan las mezclas, d' = los mas usados
         ld d,l
@@ -5557,7 +6393,7 @@ et10:   ld hl,lbuf
         ld a,(rw)
         ld b,a
         exx
-        ld hl,(efcol)
+        ld hl,EFCOL
         ld a,(pal)
         ld d,a
         exx
@@ -5647,10 +6483,10 @@ et17:   exx
         inc de
         djnz et11
 etF:    ld a,(efpag)
-        call pagina
+        call fisica
         pop hl
         pop bc
-        ret
+        jp efVue
 efCur:  ld hl,(rx)
         ld a,(efy)
         ld b,a
@@ -5946,13 +6782,7 @@ enpag:  ld c,a
         ld de,(rx)
         add hl,de
         ld a,b
-        bit 7,a
-        jr nz,df1
-        ld de,8000h
-        add hl,de
-        ex de,hl
-        jp pagina
-df1:    ld bc,(rw)              ; de la foto
+        ld bc,(rw)
         call verT
         ld hl,(sfe)             ; cuantas filas mas hay seguidas, a lo seguro: tres cuartos de las paginitas de 256 que quedan
         or a
@@ -6060,12 +6890,8 @@ ln5:    repite 8                ; 17 bytes por par
         seccion 0
 rectSel:                        ; rx, ry, rw, rh del icono seleccionado
         ld a,(sel)
-rectA:  add a,a                 ; lo mismo, del icono A
-        add a,a
-        ld e,a
-        ld d,0
-        ld hl,SITIOS
-        add hl,de
+rectA:  ld c,a                  ; lo mismo, del lugar A
+        call sitio
         ld e,(hl)
         inc hl
         ld d,(hl)
@@ -6073,9 +6899,25 @@ rectA:  add a,a                 ; lo mismo, del icono A
         ld a,(hl)
         ld (rx),de
         ld (ry),a
+        ld a,c
         ld hl,PW
-        ld (rw),hl
-        ld a,PH
+        ld c,PH
+        cp 6
+        jr c,rA1
+        ld hl,108
+        ld c,88
+        jr z,rA1
+        ld c,44
+        cp 9
+        jr z,rA1
+        cp 11
+        jr z,rA1
+        cp 8
+        jr c,rA1
+        jr z,rA1
+        ld c,88
+rA1:    ld (rw),hl
+        ld a,c
         ld (rh),a
         ret
 ficha:  call rectSel            ; b = pagina, de = dibujo del icono seleccionado con su cristal
@@ -6102,17 +6944,7 @@ mezcla: call ficha              ; lo mismo, mitad y mitad con el fondo
         ld (cy),a
         ld a,PH
         ld (cn),a
-mz1:    ld a,(mpag)
-        bit 7,a
-        jr nz,mz4
-        call pagina
-        ld hl,(mptr)
-        ld de,lbuf
-        ld bc,PW
-        ldir
-        ld (mptr),hl
-        jr mz6
-mz4:    ld hl,(mfi)             ; de la foto: recuerda su tramo aparte, porque se lee de dos lugares a la vez
+mz1:    ld hl,(mfi)             ; de la foto: recuerda su tramo aparte, porque se lee de dos lugares a la vez
         ld bc,PW
         add hl,bc
         ld de,(mfe)
@@ -6130,7 +6962,8 @@ mz5:    ld hl,(mptr)
         out (7),a
         ld hl,(mfi)
         jr mz8
-mz7:    ld hl,(mptr)
+mz7:    ld a,(mpag)
+        ld hl,(mptr)
         call verT
         ld (mptr),hl
         ld hl,(spag)
@@ -6142,7 +6975,7 @@ mz7:    ld hl,(mptr)
 mz8:    ld de,lbuf
         ldir
         ld (mfi),hl
-mz6:    ld a,(cy)
+        ld a,(cy)
         call dirfila
         ld a,(pal)              ; en un juego de registros los dos dibujos, en el otro los colores
         ld c,a
@@ -6705,7 +7538,12 @@ situa:  or a
         ret
 sit1:   ld (dpag),a
         call normal
-mudo:   ld a,CALLADO            ; el cable en reposo, si hay sonidos
+mudo:   ld a,(mapag)            ; el cable en reposo, si hay sonidos
+        and M_SONIDO
+        ld a,0
+        jr nz,mudo1
+        ld a,CALLADO
+mudo1:
         out (0),a
         ret
         seccion 0
@@ -6809,57 +7647,67 @@ ma6:    ld c,e
         djnz ma5
         or 1
         ret
-; La foto de fondo son 22 AppVars archivadas, de BrisaFA a BrisaFV. Aqui solo se anota donde estan
+; El fondo son 24 AppVars archivadas, de BrisaFA a BrisaFX; el efecto, de una a cuatro, de BrisaEA a BrisaED. Aqui solo se anota donde estan
 buscaFoto:
-        xor a
+        ld a,70
+        ld de,FTAB
+        ld c,TROZOSF
+        call buscaV
+        sub TROZOSF
+        sub 1
+        sbc a,a
         ld (hayf),a
-        ld hl,0
-        ld (fid),hl
-        ld a,NTEMAS
-        ld (ntem),a
+        ld a,69
+        ld de,EFTAB
+        ld c,4
+        call buscaV
+        ld (efn),a
+        ret
+buscaV: ld (bvl),a              ; hasta C, las de la letra A, en la tabla de. a = cuantas hay seguidas
+        ld (bvt),de
+        ld a,c
+        ld (bvm),a
         xor a
 bf1:    ld (fch),a
         ld hl,LAFOTO
         call nombra2
+        ld a,(bvl)
+        ld (OP1+6),a
         ld a,(fch)
         add a,65
         ld (OP1+7),a
-        xor a
-        ld (OP1+8),a
         rst 28h
         dw BUSCAR
-        ret c
+        jr c,bf2
         ld a,b
         or a
-        ret z                   ; en la RAM: quedo a medias
-        push de
-        push af
-        ld a,(fch)
-        call trozo
-        pop af
-        pop de
+        jr z,bf2                ; en la RAM: quedo a medias
+        ld hl,(bvt)
         ld (hl),a
         inc hl
         ld (hl),e
         inc hl
         ld (hl),d
+        inc hl
+        ld (bvt),hl
         ld a,(fch)
         inc a
-        cp 22
+        ld hl,bvm
+        cp (hl)
         jr nz,bf1
-        ld (hayf),a
         ret
-; Revisa que las 22 sean de la misma foto, y trae su paleta y su nombre
-foto:   ld a,(hayf)
-        or a
-        ret z
-        xor a
-        ld (hayf),a
-        dec a
-        ld (sa),a               ; el tramo que recordaba ya no vale
-        inc a
-ff1:    ld (fch),a
-        call trozo
+bf2:    ld a,(fch)
+        ret
+; El trozo fch de la tabla bvt, con la marca A: que sea ese y de lo mismo que el primero. nz: no lo es. z: hl = lo que trae, y queda anotado
+revisa: ld c,a
+        ld a,(fch)
+        ld e,a
+        add a,a
+        add a,e
+        ld e,a
+        ld d,0
+        ld hl,(bvt)
+        add hl,de
         push hl
         ld a,(hl)
         inc hl
@@ -6872,70 +7720,128 @@ ff1:    ld (fch),a
         and 3Fh
         or 80h
         ld h,a
-        ld a,49h
+        ld a,c
         call marca
         pop bc
         ret nz
-        push bc
         call lee                ; que trozo es
         ld e,a
         ld a,(fch)
         cp e
-        jr nz,ff9
-        call lee2               ; de que foto
+        ret nz
+        call lee2               ; de que fondo
         ld a,(fch)
         or a
         jr nz,ff2
         ld (idfo),de
 ff2:    push hl
         ld hl,(idfo)
+        or a
         sbc hl,de
-        pop de
-        pop bc
+        pop hl
         ret nz
-        ld a,(dpag)             ; donde empiezan sus puntos
+apuntaV: ld a,(dpag)             ; donde empiezan sus puntos
         ld (bc),a
         inc bc
-        ld a,e
+        ld a,l
         ld (bc),a
         inc bc
-        ld a,d
+        ld a,h
         ld (bc),a
+        xor a
+        ret
+; Revisa que todas sean del mismo fondo, y trae sus colores, sus lugares y su nombre
+foto:   ld a,(hayf)
+        or a
+        ret z
+        xor a
+        ld (hayf),a
+        dec a
+        ld (sa),a               ; el tramo que recordaba ya no vale
+        ld hl,FTAB
+        ld (bvt),hl
+        xor a
+ff1:    ld (fch),a
+        ld a,4Ah
+        call revisa
+        ret nz
         ld a,(fch)
         inc a
-        cp 22
+        cp TROZOSF
         jr nz,ff1
-        ex de,hl                ; el ultimo trae la paleta, la huella del nombre y el nombre
         ld de,PALF
         ld bc,512
-ff3:    call lee
+        call leeN
+        ld de,LUGAR
+        ld bc,LLARGO
+        call leeN
+        ld de,FNOM
+        ld bc,21
+        call leeN
+        ld a,1
+        ld (hayf),a
+        ret
+leeN:   call lee                ; bc bytes de la Flash, desde hl, a de
         ld (de),a
         inc de
         dec bc
         ld a,b
         or c
-        jr nz,ff3
-        call lee2
-        ld (fnid),de
-        ld de,FNOM
-        ld b,21
-ff4:    call lee
-        ld (de),a
-        inc de
-        inc a
-        jr z,ff5
-        djnz ff4
-        dec de
-        ld a,0FFh
-        ld (de),a
-ff5:    ld hl,(idfo)
-        ld (fid),hl
-        ld a,1
-        ld (hayf),a
-        ld a,NTEMAS+1
-        ld (ntem),a
+        jr nz,leeN
         ret
-ff9:    pop bc
+; Lo mismo con el efecto: solo sirve si se hizo para este escritorio, porque crece entre sus iconos. efnum = cual es, o 0
+efec:   xor a
+        ld (efnum),a
+        ld (efcual),a
+        ld a,(hayf)
+        or a
+        ret z
+        ld hl,EFTAB
+        ld (bvt),hl
+        ld a,(efn)
+        or a
+        ret z
+        xor a
+        ld (fch),a
+        ld a,45h
+        call revisa
+        ret nz
+        call lee
+        ld (ebn),a
+        call lee
+        ld (ebc),a
+        ld b,a
+        ld a,(efn)
+        cp b
+        ret c                   ; falta alguno
+        call lee2
+        push hl
+        ld hl,(LHUE)
+        or a
+        sbc hl,de
+        pop hl
+        ret nz
+        ld de,EFCOL
+        ld bc,128
+        call leeN
+        ld de,EFNIB
+        ld bc,16
+        call leeN
+        ld bc,EFTAB
+        call apuntaV
+        ld a,1
+eb3:    ld hl,ebc
+        cp (hl)
+        jr nc,eb4
+        ld (fch),a
+        ld a,45h
+        call revisa
+        ret nz
+        ld a,(fch)
+        inc a
+        jr eb3
+eb4:    ld a,(ebn)
+        ld (efnum),a
         ret
 lee2:   call lee
         ld e,a
@@ -6992,7 +7898,7 @@ cp2:    ld (hl),0
         ld (soni),a
         ret
 ; Como quiere cada quien su Brisa va en la AppVar BrisaSis, que tambien escribe el editor:
-;   marca BS, formato 1, cursor, pantalla de inicio, efecto, animaciones, encender directo, siempre encendida, sonidos, clave (2) y cuatro libres. Efecto: 0 ninguno; 1 a 3 aero, 4 a 6 metro, 7 a 9 sigilo
+;   marca BS, formato 1, cursor, pantalla de inicio, efecto, animaciones, encender directo, siempre encendida, sonidos, clave (2), modulos apagados y tres libres. Efecto: 0 quieto; si no, cual puso la app
 cargaS: ld hl,0
         ld (smag),hl
         call buscaS
@@ -7034,6 +7940,13 @@ pS7:    push bc
         inc hl
         ld a,(hl)
         ld (clave+1),a
+        inc hl
+        ld a,(hl)
+        ld (mapag),a            ; los modulos apagados
+        and M_POMODORO
+        jr z,pS8
+        xor a
+        ld (fase),a
 pS8:    ld hl,160
         ld (px),hl
         ld a,110
@@ -7044,6 +7957,7 @@ pS8:    ld hl,160
         ld (curs),a
         ret
 pS9:    xor a
+        ld (mapag),a
         ld (curs),a
         ld (soni),a
         ld h,a
@@ -7075,7 +7989,10 @@ ju1:    push hl
         ld (hl),e
         inc hl
         ld (hl),d
-        ld b,4
+        inc hl
+        ld a,(mapag)
+        ld (hl),a
+        ld b,3
 ju2:    inc hl
         ld (hl),0
         djnz ju2
@@ -8383,6 +9300,9 @@ suena:  ld hl,son
         ld a,(soni)
         or a
         ret z
+        ld a,(mapag)
+        and M_SONIDO
+        ret nz
         ld a,NSON
         or a
         ret z
@@ -9088,6 +10008,12 @@ zp2:    pop hl
 
 ; ---------------------------------------------------------------- Ajustes: un panel de control
 ajustes:
+        ld a,(mapag)            ; Sonidos, la ultima, solo si esta ese modulo
+        and M_SONIDO
+        ld a,NPANEL
+        jr z,pcN
+        sub CONSON
+pcN:    ld (npan),a
         xor a
         ld (hd),a
         call marco
@@ -9108,7 +10034,8 @@ pc1:    push af
         call celdaP
         pop af
         inc a
-        cp NPANEL
+        ld hl,npan
+        cp (hl)
         jr nz,pc1
 pc2:    call espera
         ld b,a
@@ -9130,7 +10057,8 @@ pc2:    call espera
         add a,(hl)
         cp 128
         jr nc,pc2
-        cp NPANEL
+        ld hl,npan
+        cp (hl)
         jr c,pc3
         ld a,b
         dec a
@@ -9138,7 +10066,8 @@ pc2:    call espera
         ld a,(hd)
         cp 4
         jr nc,pc2
-        ld a,NPANEL-1
+        ld a,(npan)
+        dec a
         jr pc3
 pc4:    ld hl,hd                ; clic: elige, y si ya estaba elegida la abre
         cp (hl)
@@ -9178,7 +10107,7 @@ pcE3:   ld (hd),a
         ld hl,PARTES
         call tabla
         jp (hl)
-PARTES: dw pantP,cursP,cuenP,efecP,enerP,equiP,soniP
+PARTES: dw pantP,cursP,cuenP,enerP,equiP,soniP
 ; La casilla A, con su icono
 celdaP: ld (it),a
         ld b,a
@@ -9247,11 +10176,12 @@ cP3:    ld (aik),a
         ld de,10
         add hl,de
         ld (rx),hl
-        ld a,(it)
-        ld b,a
         ld a,(aik)
         ld c,a
-        ld a,b
+        ld a,(it)
+        cp 3                    ; en las hojas hay uno mas, que ya no se usa
+        jr c,iconoP
+        inc a
 ; Icono A de las hojas, en rx, ry; c = 3 si va sobre una casilla elegida. Hay tres en cada hoja
 iconoP: ld b,0FFh
 iP1:    inc b
@@ -9394,160 +10324,6 @@ cs1:    push bc
         pop hl
         jp texto
 ; Partes que solo encienden y apagan: A = la primera de AJNOM, B = cuantas
-efecP:  ld a,(burb)             ; que se mueve en el escritorio, por secciones: 0 Ninguno, 1 a 9 los dibujos, 10 Animaciones
-        ld (hd),a
-        @t PIE 18 178 "ENTER: elegir"
-        ld hl,6
-        ld (pie),hl
-        @t GRI 18 73 "Aero"
-        call efRaya
-        @t GRI 18 104 "Metro"
-        call efRaya
-        @t GRI 18 135 "Sigilo"
-        call efRaya
-efq1:   xor a
-efq2:   push af
-        call efCas
-        pop af
-        inc a
-        cp 11
-        jr nz,efq2
-efq3:   call espera
-        ld b,a
-        cp 5
-        jp z,pcV
-        cp 6
-        jr z,efq5
-        sub 16
-        jr nc,efq4
-        ld a,b
-        dec a
-        cp 4
-        jr nc,efq3
-        ld c,a                  ; flechas: a la casilla de al lado
-        ld a,(hd)
-        add a,a
-        add a,a
-        add a,c
-        ld hl,EFLADO
-        ld e,a
-        ld d,0
-        add hl,de
-        ld a,(hl)
-        ld hl,hd
-        cp (hl)
-        jr z,efq3
-        ld b,(hl)
-        ld (hl),a
-        push af
-        ld a,b
-        call efCas
-        pop af
-        call efCas
-        jr efq3
-efq4:   ld (hd),a               ; un clic elige
-efq5:   ld a,(hd)
-        cp 10
-        jr z,efq6
-        ld (burb),a
-        or a
-        jr z,efq1
-        ld a,1                  ; un dibujo necesita las animaciones
-        ld (anim),a
-        jr efq1
-efq6:   ld a,(anim)
-        xor 1
-        ld (anim),a
-        jr efq1
-; abajo, izquierda, derecha y arriba de cada casilla
-EFLADO: db 1,0,10,0, 4,1,2,0, 5,1,3,10, 6,2,3,10, 7,4,5,1, 8,4,6,2, 9,5,6,3, 7,7,8,4, 8,7,9,5, 9,8,9,6, 2,0,10,10
-; su columna, fila y ancho
-EFLUG:  db 14,56,115, 14,88,115, 131,88,80, 213,88,92, 14,119,115, 131,119,80, 213,119,92, 14,150,115, 131,150,80, 213,150,92, 131,56,112
-; La raya que sigue al titulo de una seccion
-efRaya: ld hl,(tx)
-        ld de,7
-        add hl,de
-        ld (rx),hl
-        ex de,hl
-        ld hl,304
-        or a
-        sbc hl,de
-        ld (rw),hl
-        ld a,(ty)
-        add a,6
-        ld (ry),a
-        ld a,1
-        ld (rh),a
-        ld de,C_SELB
-        jp caja
-; La casilla A
-efCas:  ld (it),a
-        ld e,a
-        add a,a
-        add a,e
-        ld e,a
-        ld d,0
-        ld hl,EFLUG
-        add hl,de
-        ex de,hl
-        ld h,0
-        ld a,(de)
-        ld l,a
-        ld (rx),hl
-        ld (axx),hl
-        inc de
-        ld a,(de)
-        ld (ry),a
-        ld (fy),a
-        inc de
-        ld a,(de)
-        ld l,a
-        ld (rw),hl
-        ld a,17
-        ld (rh),a
-        ld a,(it)
-        call zonaA
-        ld hl,hd
-        cp (hl)
-        jr nz,efc1
-        call resalta
-        ld hl,E_SEL
-        jr efc2
-efc1:   ld de,C_BODY
-        call caja
-        ld hl,E_TXT
-efc2:   call estilo
-        ld a,(it)
-        cp 10
-        ld a,(anim)
-        jr z,efc3
-        ld a,(burb)
-        ld hl,it
-        sub (hl)
-        sub 1
-        sbc a,a
-efc3:   or a
-        ld c,CUADRO
-        jr z,efc4
-        inc c
-efc4:   push bc
-        ld de,5
-        call efX
-        call nuevo
-        pop bc
-        ld a,c
-        call car
-        call vuelca
-        ld de,22
-        call efX
-        ld a,(it)
-        ld hl,EFNOM
-        call tabla
-        jp texto
-efX:    ld hl,(axx)
-        add hl,de
-        ex de,hl
-        jp enfila
 enerP:  ld bc,2*256
         jr conm
 soniP:  ld bc,256+2
@@ -9612,63 +10388,77 @@ deAj:   ld hl,psub
         ld hl,LAJUS
         jp tabla
 LAJUS:  dw auto,siem,soni
-; ---------- Pantalla: el fondo, con su muestra en un monitor
-pantP:  ld a,(tema)
+; ---------- Pantalla: una muestra del fondo y del efecto que envio la app, y si se mueven
+pantP:  xor a
         ld (hd),a
-        ld a,(ntem)
+        ld hl,0
+        ld (alca),hl
+        inc a
+        ld (unclic),a
+        ld a,2
         ld (ln),a
-        @t PIE 18 178 "ENTER: usar"
-        ld hl,6
-        ld (pie),hl
         ld hl,CUERPOM
         call cajas
         call muestraT
-        ld hl,muestraT
-        ld (alca),hl
-        ld hl,filaF
+        @t GRI 18 112 "Fondo"
+        @p TXT 70 112
+        ld hl,184
+        ld (lim),hl
+        ld hl,FNOM
+        call texto
+        @t GRI 18 130 "Efecto"
+        @p TXT 70 130
+        ld a,(efnum)
+        ld hl,EFNOM
+        call tabla
+        call texto
+        @t GRI 18 152 "Se cambian desde la app."
+        ld hl,filaE
         ld (lfn),hl
         ld hl,150
         ld (anc),hl
+        @t PIE 18 178 "ENTER: cambiar"
+        ld hl,6
+        ld (pie),hl
 pn3:    call listaQ
         cp 5
-        jr z,pn4
+        jp z,pcV
         cp 6
         jr nz,pn3
         ld a,(hd)
-        ld hl,tema
-        cp (hl)
-        jr z,pn3
+        or a
+        jr nz,pn5
+        ld hl,burb              ; el efecto
+        ld a,(hl)
+        or a
+        ld a,0
+        jr nz,pn4
+        ld a,(efnum)
+        or a
+        jr z,pn3                ; no hay ninguno que encender
+        ld a,1                  ; necesita las animaciones
+        ld (anim),a
+        ld a,(efnum)
+pn4:    ld (hl),a
+        jr pn3
+pn5:    ld hl,anim
+        ld a,(hl)
+        xor 1
         ld (hl),a
-        call usaTema            ; todo de nuevo, con el fondo elegido
-        call completo
-        call fondo
-        ld a,1
-        ld (rapido),a
-        call marco
-        call barra
-        ld a,0
-        jp pcE3
-pn4:    ld hl,0
-        ld (alca),hl
-        jp pcV
-filaF:  ld a,(it)
-        cp NTEMAS
-        ld hl,FNOM
-        jr z,fF1
-        call elTema
-        inc hl
-        inc hl
-        call apunta
-fF1:    push hl
-        ld a,(it)
-        ld hl,tema
-        cp (hl)
-        ld a,0
-        jr nz,fF2
-        inc a
-fF2:    pop hl
-        ld de,164
+        jr pn3
+filaE:  ld de,164
         ld (lim),de
+        ld a,(it)
+        or a
+        jr nz,fE1
+        ld a,(efnum)
+        or a
+        jr z,fE2
+        ld a,(burb)
+fE2:    @s "Efecto"
+        jp casilla
+fE1:    ld a,(anim)
+        @s "Animaciones"
         jp casilla
 CUERPOM: db 4                   ; monitor: pie, cuello, marco y orilla
         dw 222
@@ -9683,12 +10473,7 @@ CUERPOM: db 4                   ; monitor: pie, cuello, marco y orilla
         dw 192
         db 76,68
         dw 96,C_HUECO
-muestraT:                       ; 80 por 60 puntos del fondo hd: uno de cada cuatro
-        ld a,(tema)
-        push af
-        ld a,(hd)
-        ld (tema),a
-        call usaTema
+muestraT:                       ; 80 por 60 puntos del fondo: uno de cada cuatro
         ld hl,200
         ld (rx),hl
         ld a,80
@@ -9725,9 +10510,7 @@ mT2:    ld a,(de)
         add a,4
         cp 240
         jr nz,mT1
-        pop af
-        ld (tema),a
-        jp usaTema
+        ret
 ; ---------- Cursor
 cursP:  ld a,2
         ld (ln),a
@@ -10167,7 +10950,6 @@ lpa     equ NOTA+682            ; las dos filas, que se turnan
 lpb     equ NOTA+684
 lpf     equ NOTA+686
 lsp     equ NOTA+688
-lent    equ NOTA+690            ; donde estan las dos partes del fondo
 ltx     equ NOTA+698
 lty     equ NOTA+700
 lan     equ NOTA+701
@@ -10194,19 +10976,6 @@ fondoL: ld a,b                  ; dibuja las filas b a c-1
         ld hl,320
         ld (rw),hl
         call ventana
-        ld a,MENUP
-        call pagina
-        ld a,(tema)
-        add a,a
-        add a,a
-        add a,a
-        ld e,a
-        ld d,0
-        ld hl,LIMPIO
-        add hl,de
-        ld de,lent
-        ld bc,8
-        ldir
         ld hl,FILA2
         ld (lpb),hl
         ld hl,FILA1
@@ -10255,27 +11024,7 @@ zfl1:    ld l,a                  ; por 160
         add hl,de
         ld de,(lxo)
         add hl,de
-        ld a,(tema)
-        cp NTEMAS
-        jr nc,flF
-        push hl
-        ld a,c
-        add a,a
-        add a,a
-        ld e,a
-        ld d,0
-        ld hl,lent
-        add hl,de
-        ld a,(hl)
-        inc hl
-        ld e,(hl)
-        inc hl
-        ld d,(hl)
-        pop hl
-        add hl,de
-        ex de,hl
-        jp pagina
-flF:    ld a,FOTO+9
+        ld a,FOTO+10
         add a,c
         ld bc,(lxn)
         jp verT
@@ -10841,6 +11590,7 @@ vacioK: ld a,(kn)               ; el campo vacio dice que va ahi
         jp texto
 ; Al entrar, los iconos llegan volando desde las orillas, los cristales entran por la derecha y la barra sube. VUELO trae, por cuadro, cuanto se ve
 ; de los cristales y de la barra y donde va cada icono; SILUETA, de donde a donde tiene puntos cada fila de cada icono
+VTAM    equ 26
 TMPB    equ NOTA                ; una fila del fondo limpio, y la que se arma
 BUFB    equ NOTA+200
 fx      equ NOTA+720            ; el cuadro que se pinta: lugar (puede quedar afuera), medidas, y que icono lleva (255: ninguno)
@@ -10856,7 +11606,6 @@ fyr     equ NOTA+733
 fnr     equ NOTA+734
 byv     equ NOTA+735
 fspa    equ NOTA+736
-fsrx    equ NOTA+738
 fsry    equ NOTA+739
 lxo     equ NOTA+740
 lxn     equ NOTA+742
@@ -10864,8 +11613,15 @@ vpt     equ NOTA+744
 vcu     equ NOTA+746
 vic     equ NOTA+747
 vol     equ NOTA+748            ; un icono: donde estaba y adonde va
-VTAM    equ 26
-vuela:  ld hl,86                ; se quita lo de en medio
+fsrx    equ NOTA+756
+VUELO   equ NOTA+758            ; los cuadros, y de donde a donde tiene puntos cada fila del icono que toca: se traen del fondo
+SILUETA equ NOTA+758+(VTAM*NVUELO)
+vuela:  ld hl,(LVUE)
+        ld de,VUELO
+        ld bc,VTAM*NVUELO
+        ld a,ANIMP-FOTO
+        call traeF
+        ld hl,86                ; se quita lo de en medio
         ld (fx),hl
         ld hl,36
         ld (ufy),hl
@@ -10876,7 +11632,7 @@ vuela:  ld hl,86                ; se quita lo de en medio
         ld a,255
         ld (fico),a
         call cuadroF
-        ld hl,200
+        ld hl,(LHASTA)          ; si los cristales no estan a la derecha, los iconos pueden pasar por todas partes
         ld (flx),hl
         ld hl,VUELO
         xor a
@@ -10886,21 +11642,25 @@ vu1:    ld (vcu),a
         jr z,vu3
         xor a                   ; borra lo que cada icono deja atras
 vu2:    ld (vic),a
+        ld hl,LNAC
+        cp (hl)
+        jr nc,vu3
         call ponV
         call uborraV
         ld a,(vic)
         inc a
-        cp 6
-        jr nz,vu2
+        jr vu2
 vu3:    xor a
 vu4:    ld (vic),a
+        ld hl,LNAC
+        cp (hl)
+        jr nc,vu7
         call ponV
         call iconoV
         ld a,(vic)
         inc a
-        cp 6
-        jr nz,vu4
-        ld hl,(vpt)
+        jr vu4
+vu7:    ld hl,(vpt)
         ld e,(hl)
         inc hl
         ld c,(hl)
@@ -11033,7 +11793,20 @@ ure1:    ex de,hl
         ld a,b
 ure2:    scf
         ret
-iconoV: ld hl,(vol+4)
+iconoV: ld hl,(LSIL)            ; su silueta
+        ld de,IHF*2
+        ld a,(vic)
+        inc a
+vu8:    dec a
+        jr z,vu9
+        add hl,de
+        jr vu8
+vu9:    ld b,d
+        ld c,e
+        ld de,SILUETA
+        ld a,ANIMP-FOTO
+        call traeF
+        ld hl,(vol+4)
         ld (fx),hl
         ld hl,(vol+6)
         ld (ufy),hl
@@ -11079,30 +11852,29 @@ cf2:    ld a,(fico)
         cp 255
         jr z,cfB
         push hl                 ; l = cuantas filas quedan arriba
+        add a,a
+        add a,a
         ld e,a
         ld d,0
-        ld hl,FUENTE
+        ld hl,LSIT
         add hl,de
-        add hl,de
-        ld a,(hl)
-        ld (fsrx),a
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
         inc hl
         ld a,(hl)
+        ld hl,IXF
+        add hl,de
+        ld (fsrx),hl
         pop hl
+        add a,IYF
         add a,l
         ld (fsry),a
         ld h,0
         add hl,hl
         ld bc,SILUETA
         add hl,bc
-        ld bc,IHF*2
-        ld a,e
-        or a
-cfC:    jr z,cfD
-        add hl,bc
-        dec a
-        jr cfC
-cfD:    ld (fspa),hl
+        ld (fspa),hl
 cfB:    xor a
         ld (rw+1),a
         ld (fsx),a
@@ -11233,10 +12005,10 @@ cfG:    pop bc
         push bc
         ld a,d
         ld (rw),a
-        ld a,(fsrx)
-        add a,b
-        ld l,a
-        ld h,0
+        ld hl,(fsrx)
+        ld e,b
+        ld d,0
+        add hl,de
         ld (rx),hl
         ld a,(fsry)
         dec a
@@ -11377,8 +12149,9 @@ NHIST   equ 6
 PILAF   equ 0EC20h
 PILAM   equ 30*9
 
-calcu:  xor a
+calcu:  ld a,8
         ld (app),a
+        xor a
         ld (viva),a
         inc a
         ld (enapp),a

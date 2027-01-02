@@ -150,7 +150,7 @@ def landscape():
 
 # Los mismos iconos de la calculadora, para el editor
 def icons():
-    kinds = ("horario", "tareas", "notas", "pendientes", "archivos", "ajustes", "hoy", "apps", "fondos")
+    kinds = ("horario", "tareas", "notas", "pendientes", "archivos", "ajustes", "hoy", "apps", "fondos", "pantalla", "modulos")
     return {"icono-" + k: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-25 -25 50 50" width="50" height="50"><defs>%s</defs>%s</svg>' % (ob.DEFS, ob.dibujo(k)) for k in kinds}
 
 

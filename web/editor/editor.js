@@ -1,23 +1,26 @@
 import {$, h, icono, hoy, cuanto} from "./util.js";
 import {abrirArte} from "../nucleo/arte.js";
-import {armar, claveDe, empacar, empacarFoto, empacarPerfil, huellaClave, DE_FABRICA, EFECTOS} from "../nucleo/armar.js";
-import {leerDocumento, revisar, vacio, limpiarTexto, limpiarNota, fechaValida, TOPES, TIPOS, DIBUJOS} from "../nucleo/datos.js";
-import {vista} from "../nucleo/fondos.js";
+import {armar, claveDe, empacar, empacarPerfil, huellaClave, DE_FABRICA, EFECTOS} from "../nucleo/armar.js";
+import {leerDocumento, revisar, vacio, limpiarTexto, limpiarNota, fechaValida, TOPES, TIPOS, DIBUJOS, DISENO} from "../nucleo/datos.js";
+import {fondoDeFoto, muestra} from "../nucleo/fondos.js";
+import {empacarFondo, empacarEfecto} from "../nucleo/escritorio.js";
+import {MODULOS, escritorioVisible} from "../nucleo/modulos.js";
 import {leer, respaldar, guardar, exportar, nativo} from "./almacen.js";
 import {vigilar, compatible, abrirEnlace} from "./calculadora.js";
 import {enviar, explicar} from "./enviar.js";
 import {Pantalla, TECLAS, ON, local} from "./pantalla.js";
 import {ponerTeclado} from "./teclado.js";
-import {prepararFoto, prepararPaisaje, prepararPerfil, temaDeFoto, hojaDePerfil, pintarPerfil} from "./fotos.js";
+import {prepararFoto, prepararPaisaje, prepararPerfil, rgbDe, letrasDe, hojaDePerfil, pintarPerfil} from "./fotos.js";
+import {verEscritorio} from "./escritorio.js";
 import {verHorario} from "./horario.js";
 
-const SECCIONES = [["horario", "Horario", "horario"], ["tareas", "Tareas", "tareas"], ["pendientes", "Pendientes", "pendientes"], ["notas", "Notas", "notas"], ["fondos", "Fondos", "fondos"], ["general", "Ajustes", "ajustes"]];
-let doc, arte, programa, pantalla, seccion = "horario", errores = [], orden = [], armado = "", temas = [], porGuardar = 0, porArmar = 0, ultimoSigno = null, ocupado = false, usb = {modo: "sin", conectada: null}, conectar = null, enviando = "", porEnviar = "", soloDatos = "", foto = null, perfil = null, hojaPerfil = null, poniendoClave = false;
+const SECCIONES = [["horario", "Horario", "horario"], ["tareas", "Tareas", "tareas"], ["pendientes", "Pendientes", "pendientes"], ["notas", "Notas", "notas"], ["escritorio", "Escritorio", "pantalla"], ["fondos", "Fondos", "fondos"], ["modulos", "Módulos", "modulos"], ["general", "Ajustes", "ajustes"]];
+let doc, arte, programa, pantalla, seccion = "horario", errores = [], orden = [], armado = "", porGuardar = 0, porArmar = 0, ultimoSigno = null, ocupado = false, usb = {modo: "sin", conectada: null}, conectar = null, enviando = "", porEnviar = "", soloDatos = "", fondo = null, efecto = null, rgbs = new Map(), perfil = null, hojaPerfil = null, poniendoClave = false;
 const copia = v => structuredClone(v), SIGNOS = [..."áéíóúñ¿¡²³√π±·×÷≤≥≠≈°∞∫∂ΔΣθαβλμωσ→"];
 const tituloNota = t => { const s = limpiarNota(t).split("\n")[0].trim(); return s.length > 30 ? s.slice(0, 29) + "…" : s || "la nota"; };
 // Una nota que ya está en la calculadora se borra allá en el próximo envío
 const anotarBorrada = n => { if (n.casilla) doc.borradas.push({casilla: n.casilla, copia: n.copia}); }, borrarNota = n => { anotarBorrada(n); doc.notas.splice(doc.notas.indexOf(n), 1); };
-function deCero() { doc.notas.forEach(anotarBorrada); doc = {...vacio(), nombre: doc.nombre, fotos: doc.fotos, fondo: doc.fondo, paisaje: doc.paisaje, enviado: doc.enviado, foto: doc.foto, borradas: doc.borradas, sistema: doc.sistema, perfil: doc.perfil}; }
+function deCero() { doc.notas.forEach(anotarBorrada); doc = {...vacio(), nombre: doc.nombre, fotos: doc.fotos, fondo: doc.fondo, diseno: doc.diseno, letras: doc.letras, dibujo: doc.dibujo, paisaje: doc.paisaje, enviado: doc.enviado, borradas: doc.borradas, sistema: doc.sistema, perfil: doc.perfil}; }
 
 // ---------------------------------------------------------------- Guardar y rearmar
 let guardando = Promise.resolve();
@@ -31,23 +34,32 @@ function anotar() { clearTimeout(porGuardar); porGuardar = setTimeout(guardarYa,
 globalThis.brisa = {guardarYa, pendiente: () => pendiente(), mandar: () => mandar()};
 addEventListener("pagehide", guardarYa); document.addEventListener("visibilitychange", () => { if (document.hidden) guardarYa(); });
 
-const claveVista = limpio => JSON.stringify([{...limpio, notas: limpio.notas.map(n => n.texto)}, doc.fondo, doc.fotos, doc.sistema, doc.perfil]);
+const claveVista = limpio => JSON.stringify([{...limpio, notas: limpio.notas.map(n => n.texto)}, doc.fondo, doc.fotos, doc.diseno, doc.letras, doc.dibujo, doc.sistema, doc.perfil]);
+// Los fondos que hay para elegir: los de Brisa y las fotos. Sus puntos se preparan una vez
+const fondos = () => [...arte.fondos, ...doc.fotos], elFondo = () => fondos().find(f => f.nombre === doc.fondo) ?? arte.fondos[0], puntosDe = f => rgbs.get(f.imagen ?? f.nombre), visible = () => escritorioVisible(doc.diseno, ajustes().apagados), letrasEn = f => letrasDe(f, puntosDe(f), visible(), doc.letras);
+async function prepararFondos() { let nuevos = false; for (const f of fondos()) if (!puntosDe(f)) { rgbs.set(f.imagen ?? f.nombre, await rgbDe(f)); nuevos = true; } return nuevos; }
+// El fondo y el efecto que van a la calculadora: dependen de dónde está cada cosa en el escritorio
+let hechos = {};
+function armarEscritorio() {
+  const f = elFondo(), d = visible(), letras = letrasEn(f), clave = JSON.stringify([f.nombre, f.imagen ?? "", d, letras]);
+  if (hechos.fondo !== clave) { const q = fondoDeFoto(puntosDe(f), arte, d, letras); fondo = empacarFondo({nombre: f.nombre, ...q}, arte); hechos = {fondo: clave, listo: q}; }
+  if (hechos.efecto !== doc.dibujo) { efecto = empacarEfecto(doc.dibujo, hechos.listo, arte); hechos.efecto = doc.dibujo; }
+}
 async function rearmar(forzar = false) {
   clearTimeout(porArmar); porArmar = 0;
   const {limpio, errores: nuevos} = revisar(doc, arte); errores = nuevos; marcarErrores();
   const clave = claveVista(limpio); if (clave === armado && !forzar) return;
   try {
-    const propios = []; for (const f of doc.fotos) propios.push(await temaDeFoto(f, arte));
+    const faltaban = await prepararFondos();
     hojaPerfil = await hojaDePerfil(doc.perfil, arte); perfil = hojaPerfil && empacarPerfil(hojaPerfil);
     if (porArmar) return;  // hubo otro cambio mientras tanto
-    const r = armar(limpio, {programa, arte, fondo: doc.fondo}); armado = clave; orden = limpio.tareas.map(t => t.i);
-    const faltaban = propios.some(p => !temas.some(t => t.nombre === p.nombre)); temas = [...arte.temas, ...propios]; const elegida = propios.find(p => p.nombre === doc.fondo) ?? propios.find(p => p.nombre === doc.foto); if (!elegida) foto = null; else if (foto?.de !== elegida.paginas || foto.nombre !== elegida.nombre) foto = {...empacarFoto(elegida, arte), de: elegida.paginas, nombre: elegida.nombre};
-    alDia(); if (faltaban && seccion === "fondos") dibujar();
-    pantalla.cargar(r, doc.recuerdo, seccion, {foto, sistema: doc.sistema, perfil, escritorio: alEscritorio}); alEscritorio = false; verPerfil();
+    const r = armar(limpio, {programa, arte}); armarEscritorio(); armado = clave; orden = limpio.tareas.map(t => t.i);
+    alDia(); if (faltaban && ["fondos", "escritorio"].includes(seccion)) dibujar();
+    pantalla.cargar(r, doc.recuerdo, seccion, {fondo, efecto, sistema: doc.sistema, perfil, escritorio: alEscritorio}); alEscritorio = false; verPerfil();
   } catch (e) { console.error(e); avisar(e.message, null, true); }
 }
 // Compara lo de ahora con lo último que se envió. También cuenta lo que se cambia desde la vista previa
-function alDia() { const {bloque} = empacar(revisar(doc, arte).limpio, {arte, fondo: doc.fondo}); soloDatos = claveDe(bloque); porEnviar = claveDe(bloque, fotoElegida() && foto); verEnvio(); }
+function alDia() { const {bloque} = empacar(revisar(doc, arte).limpio, {arte}); soloDatos = claveDe(bloque); porEnviar = claveDe(bloque, fondo, efecto); verEnvio(); }
 function tocar() { doc.ejemplo = false; anotar(); clearTimeout(porArmar); porArmar = setTimeout(rearmar, 450); }
 // Un cambio que redibuja la sección; si se pasa un texto, ofrece deshacerlo
 function cambiar(fn, deshacer) {
@@ -119,13 +131,26 @@ const VISTAS = {
       doc.notas.length ? h("div", {className: "signos", role: "toolbar", ariaLabel: "Signos"}, SIGNOS.map(s => h("button", {type: "button", ariaLabel: `Signo ${s}`, onmousedown: e => e.preventDefault(), onclick: () => {
         if (!ultimoSigno?.isConnected) return avisar("Primero haz clic en la nota donde lo quieres."); const x = ultimoSigno; x.focus(); x.setRangeText(s, x.selectionStart, x.selectionEnd, "end"); x.dispatchEvent(new Event("input")); }}, s))) : nada("Fórmulas, apuntes, lo que quieras tener a mano. Escribe la primera."), lista];
   },
+  escritorio: () => {
+    const f = elFondo(), rgb = puntosDe(f), letras = rgb && letrasEn(f);
+    return [cabeza("Escritorio", "Pon lo que uses y acomódalo a tu gusto. Llega a la calculadora con «Guardar cambios», sin volver a instalar Brisa.", h("button", {type: "button", id: "de-fabrica", disabled: JSON.stringify(doc.diseno) === JSON.stringify(DISENO), onclick: () => cambiar(() => { doc.diseno = copia(DISENO); }, "Volví al acomodo de fábrica.")}, "Como venía")),
+      h("section", {className: "tarjeta escritorio"}, rgb ? verEscritorio({arte, diseno: doc.diseno, apagados: ajustes().apagados, letras, rgb, avisar, cambiar: (fn, deshacer) => fn ? cambiar(() => { doc.diseno = copia(doc.diseno); fn(doc.diseno); }, deshacer) : dibujar()}) : h("p", {className: "nada"}, "Preparando tu fondo…")),
+      h("section", {className: "tarjeta"}, h("h2", {}, "Letras de los iconos"), h("div", {className: "botones"}, [["", "Automáticas"], ["claro", "Claras"], ["oscuro", "Oscuras"]].map(([v, t]) => h("button", {type: "button", ariaPressed: String(doc.letras === v), onclick: () => cambiar(() => { doc.letras = v; })}, t)))),
+      h("section", {className: "tarjeta"}, h("h2", {}, "Efecto"), h("div", {className: "botones"}, botonEfecto(0)),
+      FAMILIAS.map(f => h("div", {className: "familia", role: "group", ariaLabel: f}, h("h3", {}, f), h("div", {className: "botones"}, EFECTOS.flatMap((t, v) => t.startsWith(f + ": ") ? [botonEfecto(v)] : [])))),
+      h("p", {}, ["El fondo se queda quieto, y en la calculadora no se guarda ningún efecto.", "Listones de luz que cruzan la pantalla y se van con un brillo.", "Pasto que crece desde abajo, con margaritas, rocío y una catarina.", "Gotas de agua que van cayendo en el vidrio.", "Trazos de tinta que crecen desde los costados, al estilo Frutiger Metro.", "Una mata de dos tintas que crece desde los costados, con una flor y mariposas.", "Cintas de colores planos que crecen con dianas y hojas.", "Cromo que escurre por los lados, se junta abajo y se levanta en puntas.", "Cromo trenzado: las garras salen disparadas de una en una.", "Gotas de cromo que se hinchan y se funden en un marco."][doc.dibujo], !doc.dibujo ? "" : !ajustes().efecto || !ajustes().animaciones ? " Ahora está apagado en la calculadora: elígelo otra vez para encenderlo." : " Crece detrás de todo, y la calculadora solo guarda este."))];
+  },
+  modulos: () => [cabeza("Módulos", "Piezas de Brisa que puedes quitar y poner. Lo que apagues desaparece de la calculadora con «Guardar cambios», sin volver a instalarla, y vuelve igual cuando lo enciendas."),
+    MODULOS.map((m, i) => { const bit = 1 << i, puesto = !(ajustes().apagados & bit); return h("section", {className: "tarjeta modulo" + (puesto ? "" : " apagado")},
+      h("label", {className: "ajuste"}, h("input", {type: "checkbox", id: `modulo-${m.id}`, checked: puesto, onchange: () => { ajustar(s => { s.apagados ^= bit; }); $(`modulo-${m.id}`)?.focus(); }}), h("span", {}, h("strong", {}, m.nombre), m.dice)),
+      puesto && m.id === "sonido" ? interruptor("sonidos", "Que suene", "Déjalo apagado si no tienes una bocina conectada. Esta vista previa no suena.") : null); })],
   fondos: () => {
     const quedan = TOPES.fotos - doc.fotos.length, archivo = h("input", {type: "file", accept: "image/*,.heic", onchange: e => subir(e.target.files[0])});
     const zona = h("label", {className: "subir"}, archivo, icono("fondos", 40), h("strong", {}, "Agregar una foto"), h("span", {}, `Haz clic o arrástrala aquí. ${quedan === 1 ? "Cabe 1 más" : `Caben ${quedan} más`}.`));
     zona.ondragover = e => { e.preventDefault(); zona.classList.add("encima"); }; zona.ondragleave = () => zona.classList.remove("encima"); zona.ondrop = e => { e.preventDefault(); zona.classList.remove("encima"); subir(e.dataTransfer.files[0]); };
-    return [cabeza("Fondos", "El que elijas aparece al abrir Brisa. Una foto tarda más en llegar que los demás datos, y la calculadora guarda una a la vez."),
-      h("div", {className: "galeria"}, [...arte.temas, ...doc.fotos].map(t => {
-        const foto = t.imagen && t, lienzo = h("canvas", {width: 320, height: 240}), listo = temas.find(x => x.nombre === t.nombre); if (listo) lienzo.getContext("2d").putImageData(new ImageData(vista(listo), 320, 240), 0, 0); const usado = doc.fondo === t.nombre;
+    return [cabeza("Fondos", "La calculadora guarda solo el que elijas, así que no gasta espacio en los demás. Cambiarlo tarda más que enviar tus datos."),
+      h("div", {className: "galeria"}, fondos().map(t => {
+        const foto = t.imagen && t, lienzo = h("canvas", {width: 320, height: 240}), listo = puntosDe(t); if (listo) lienzo.getContext("2d").putImageData(new ImageData(muestra(listo, arte, visible(), letrasEn(t)), 320, 240), 0, 0); const usado = doc.fondo === t.nombre;
         return h("div", {className: "fondo" + (usado ? " usado" : "")}, h("button", {type: "button", className: "mini", ariaPressed: String(usado), ariaLabel: `Usar ${t.nombre}`, onclick: () => cambiar(() => { doc.fondo = t.nombre; })}, lienzo),
           h("div", {className: "pie"}, foto ? h("input", {value: foto.nombre, ariaLabel: "Nombre de la foto", maxLength: 20, autocomplete: "off", onchange: e => renombrar(foto, e.target)}) : h("strong", {}, t.nombre), usado ? h("span", {className: "plazo cerca"}, "En uso") : null,
             foto ? quitar(foto.nombre, () => cambiar(() => { doc.fotos = doc.fotos.filter(x => x !== foto); if (doc.fondo === foto.nombre) doc.fondo = "Paisaje"; }, `Quité «${foto.nombre}».`)) : null));
@@ -144,11 +169,8 @@ const VISTAS = {
       interruptor("inicio", "Pedir inicio de sesión al abrir Brisa", "Con tu foto, tu nombre y el mismo fondo de tu escritorio.", v => { if (!v) doc.sistema.clave = 0; }), claveDeEntrada()),
     h("section", {className: "tarjeta"}, h("h2", {}, "Manejo"), h("div", {className: "botones", role: "group", ariaLabel: "Manejo"}, [[false, "Con las flechas"], [true, "Con un cursor"]].map(([v, t]) => h("button", {type: "button", ariaPressed: String(ajustes().cursor === v), onclick: () => ajustar(s => { s.cursor = v; })}, t))),
       h("p", {}, "Con el cursor, las flechas mueven un puntero por la pantalla y ENTER hace clic.")),
-    h("section", {className: "tarjeta"}, h("h2", {}, "Efectos"), interruptor("animaciones", "Animaciones", "Las ventanas se abren y se cierran con movimiento."), h("h3", {}, "En el escritorio"), h("div", {className: "botones"}, efecto(0)),
-      FAMILIAS.map(f => h("div", {className: "familia", role: "group", ariaLabel: f}, h("h3", {}, f), h("div", {className: "botones"}, EFECTOS.flatMap((t, v) => t.startsWith(f + ": ") ? [efecto(v)] : [])))),
-      h("p", {}, ["El fondo se queda quieto.", "Listones de luz que cruzan la pantalla y se van con un brillo.", "Pasto que crece desde abajo, con margaritas, rocío y una catarina.", "Gotas de agua que van cayendo en el vidrio.", "Trazos de tinta que crecen desde los costados, al estilo Frutiger Metro.", "Una mata de dos tintas que crece desde los costados, con una flor y mariposas.", "Cintas de colores planos que crecen con dianas y hojas.", "Cromo que escurre por los lados, se junta abajo y se levanta en puntas.", "Cromo trenzado: las garras salen disparadas de una en una.", "Gotas de cromo que se hinchan y se funden en un marco."][ajustes().efecto], ajustes().animaciones ? "" : " Necesita las animaciones encendidas.")),
+    h("section", {className: "tarjeta"}, h("h2", {}, "Movimiento"), interruptor("animaciones", "Animaciones", "Las ventanas se abren y se cierran con movimiento, y crece el efecto del escritorio.")),
     h("section", {className: "tarjeta"}, h("h2", {}, "Energía"), interruptor("directo", "Abrir Brisa al encender la calculadora", "Si lo quitas, la abres desde APPS."), interruptor("despierta", "Pantalla siempre encendida", "En lugar de apagarse sola, muestra el salvapantallas. Gasta más batería.")),
-    h("section", {className: "tarjeta"}, h("h2", {}, "Sonidos"), interruptor("sonidos", "Sonidos de Brisa", "Déjalos apagados si no tienes una bocina conectada a la calculadora. Solo suenan si tu Brisa los trae; la que se descarga no los trae.")),
     h("section", {className: "tarjeta"}, h("h2", {}, "Respaldo"), h("p", {}, nativo ? "Todo se guarda solo en este equipo. Un respaldo te sirve para llevarlo a otro." : "Todo se guarda solo en este navegador. Si borras sus datos, se pierde: exporta un respaldo de vez en cuando."),
       h("div", {className: "botones"}, h("button", {type: "button", onclick: async () => { try { if (await exportar(`Brisa ${hoy()}.json`, JSON.stringify(doc, null, 1))) avisar(nativo ? "Respaldo guardado." : "El navegador está descargando el respaldo."); } catch (e) { avisar(e.message || "No pude guardar el respaldo.", null, true); } }}, "Exportar respaldo"),
         h("label", {className: "boton"}, "Importar respaldo", h("input", {type: "file", accept: ".json,application/json", onchange: e => importar(e.target.files[0])})),
@@ -159,7 +181,7 @@ const VISTAS = {
 // ---------------------------------------------------------------- Ajustes
 const ajustes = () => doc.sistema ?? DE_FABRICA;
 const FAMILIAS = [...new Set(EFECTOS.filter(t => t.includes(": ")).map(t => t.split(": ")[0]))];
-const efecto = v => h("button", {type: "button", ariaPressed: String(ajustes().efecto === v), onclick: () => { alEscritorio = true; ajustar(s => { s.efecto = v; if (v) s.animaciones = true; }); }}, EFECTOS[v].split(": ").at(-1));
+const botonEfecto = v => h("button", {type: "button", ariaPressed: String(doc.dibujo === v), onclick: () => { alEscritorio = true; ajustar(s => { doc.dibujo = s.efecto = v; if (v) s.animaciones = true; }); }}, EFECTOS[v].split(": ").at(-1));
 let alEscritorio = false;  // al elegir un efecto, la vista previa va al escritorio para que se vea
 function ajustar(fn) { cambiar(() => { doc.sistema = {...ajustes()}; fn(doc.sistema); }); }
 function interruptor(k, titulo, texto, ademas = () => {}) {
@@ -184,8 +206,8 @@ async function retratar(archivo) {
 }
 
 function renombrar(foto, campo) {
-  const otros = [...arte.temas, ...doc.fotos.filter(f => f !== foto)].map(t => t.nombre.toLowerCase()), n = nombreFoto(campo.value, otros);
-  cambiar(() => { if (doc.fondo === foto.nombre) doc.fondo = n; const t = temas.find(x => x.nombre === foto.nombre); foto.nombre = n; if (t) t.nombre = n; });
+  const otros = [...arte.fondos, ...doc.fotos.filter(f => f !== foto)].map(t => t.nombre.toLowerCase()), n = nombreFoto(campo.value, otros);
+  cambiar(() => { if (doc.fondo === foto.nombre) doc.fondo = n; foto.nombre = n; });
 }
 function nombreFoto(s, otros) {
   const base = limpiarTexto([...s.normalize("NFC")].filter(c => arte.letras.includes(c)).join("")).slice(0, 20).trim() || "Mi foto"; let n = base;
@@ -195,8 +217,8 @@ async function subir(archivo) {
   if (!archivo || ocupado) return; if (doc.fotos.length >= TOPES.fotos) return avisar(`Caben ${TOPES.fotos} fotos. Quita una primero.`);
   ocupado = true; avisar("Preparando la foto...");
   try {
-    const imagen = await prepararFoto(archivo), nombre = nombreFoto(archivo.name.replace(/\.[^.]*$/, ""), [...arte.temas, ...doc.fotos].map(t => t.nombre.toLowerCase()));
-    temas = [...temas, await temaDeFoto({nombre, imagen}, arte)]; cambiar(() => { doc.fotos.push({nombre, imagen}); doc.fondo = nombre; }); avisar("Foto agregada. Para verla en la calculadora, presiona «Guardar cambios».");
+    const imagen = await prepararFoto(archivo), nombre = nombreFoto(archivo.name.replace(/\.[^.]*$/, ""), fondos().map(t => t.nombre.toLowerCase()));
+    rgbs.set(imagen, await rgbDe({imagen})); cambiar(() => { doc.fotos.push({nombre, imagen}); doc.fondo = nombre; }); avisar("Foto agregada. Para verla en la calculadora, presiona «Guardar cambios».");
   } catch (e) { avisar(e.message, null, true); }
   ocupado = false;
 }
@@ -215,7 +237,7 @@ async function importar(archivo) {
 function dibujar() {
   document.body.style.backgroundImage = doc.paisaje ? `url(${doc.paisaje === "dibujo" ? "marca/paisaje.svg" : doc.paisaje})` : "";
   $("nav").replaceChildren(...SECCIONES.map(([k, t, o]) => h("button", {type: "button", "aria-current": k === seccion ? "page" : undefined, onclick: () => ir(k)}, icono(o), h("span", {}, t))));
-  const ejemplo = doc.ejemplo && !["fondos", "general"].includes(seccion) ? h("div", {className: "ejemplo"}, h("p", {}, "Estos datos son de ejemplo, para que veas cómo queda."), h("button", {type: "button", onclick: () => cambiar(deCero, "Quité los ejemplos.")}, "Empezar con lo mío")) : null;
+  const ejemplo = doc.ejemplo && !["escritorio", "fondos", "modulos", "general"].includes(seccion) ? h("div", {className: "ejemplo"}, h("p", {}, "Estos datos son de ejemplo, para que veas cómo queda."), h("button", {type: "button", onclick: () => cambiar(deCero, "Quité los ejemplos.")}, "Empezar con lo mío")) : null;
   $("vista").replaceChildren(...[ejemplo, ...VISTAS[seccion]().flat()].filter(Boolean)); $("vista").className = seccion;
   $("materias").replaceChildren(...[...new Set([...doc.horario].map(x => limpiarTexto(x.materia)))].filter(Boolean).sort((a, b) => a.localeCompare(b, "es")).map(value => h("option", {value})));
   marcarErrores(); verPerfil();
@@ -223,15 +245,15 @@ function dibujar() {
 function ir(k) { seccion = k; poniendoClave = false; dibujar(); $("hoja").scrollTop = 0; document.querySelector("[aria-current]")?.focus({preventScroll: true}); rearmar(true); }
 
 // ---------------------------------------------------------------- Enviar a la calculadora
-const fotoElegida = () => doc.fotos.some(f => f.nombre === doc.fondo), notasPorEnviar = () => doc.borradas.length > 0 || revisar(doc, arte).limpio.notas.some(n => !n.casilla || n.texto !== n.copia);
+const notasPorEnviar = () => doc.borradas.length > 0 || revisar(doc, arte).limpio.notas.some(n => !n.casilla || n.texto !== n.copia);
 const ajustesPorEnviar = () => !!doc.sistema && Object.keys(DE_FABRICA).some(k => doc.sistema[k] !== doc.enviado?.sistema?.[k]), perfilPorEnviar = () => !!perfil && perfil.id !== doc.enviado?.perfil;
 // Si la calculadora todavía no tiene lo último que se hizo aquí. Con los datos de ejemplo no hay nada que guardar
 function pendiente() { const e = doc?.enviado; if (!doc) return false; if (!e?.cuando) return !doc.ejemplo;
-  return e.anterior ? ![porEnviar, soloDatos].includes(e.clave) : e.clave !== porEnviar || notasPorEnviar() || ajustesPorEnviar() || perfilPorEnviar();  // una Brisa anterior no lee la foto: no cuenta como pendiente
+  return e.anterior ? ![porEnviar, soloDatos].includes(e.clave) : e.clave !== porEnviar || notasPorEnviar() || ajustesPorEnviar() || perfilPorEnviar();  // una Brisa anterior no lee el fondo: no cuenta como pendiente
  }
 function verEnvio() {
   const b = $("enviar"), e = doc.enviado, falta = pendiente(); b.disabled = !!enviando; b.setAttribute("aria-busy", String(!!enviando)); b.textContent = enviando ? "Guardando…" : "Guardar cambios";
-  const t = enviando || (falta ? e?.cuando && e.clave === soloDatos && !notasPorEnviar() && !ajustesPorEnviar() && !perfilPorEnviar() && !e.anterior ? "Guardado, menos tu foto de fondo" : "Cambios sin guardar" : !e?.cuando ? "" : e.anterior ? "Guardado, pero tu Brisa es anterior y no lo lee" : errores.length ? "Guardado, menos lo marcado en rojo" : "Todo guardado");
+  const t = enviando || (falta ? e?.cuando && e.clave === soloDatos && !notasPorEnviar() && !ajustesPorEnviar() && !perfilPorEnviar() && !e.anterior ? "Guardado, menos tu fondo" : "Cambios sin guardar" : !e?.cuando ? "" : e.anterior ? "Guardado, pero tu Brisa es anterior y no lo lee" : errores.length ? "Guardado, menos lo marcado en rojo" : "Todo guardado");
   $("envio").textContent = t; $("envio").className = enviando || !t ? "" : falta ? "falta" : "listo";
 }
 // En el navegador, avisa antes de cerrar si falta pasar algo. En la app de Mac pregunta la ventana
@@ -247,14 +269,14 @@ async function mandar() {
   try {
     enlace = await abrirEnlace(fijo);
     await rearmar();  // por si hay un cambio de hace un instante
-    if (fotoElegida() && foto?.nombre !== doc.fondo) throw Error(`No pude preparar la foto «${doc.fondo}», así que no pasé nada a la calculadora. Elige otro fondo.`);
-    const r = await enviar(enlace, {arte, fondo: doc.fondo, foto: fotoElegida() ? foto : null, perfil, enviado: doc.enviado, documento: () => doc, avance, reloj: () => local(Date.now()),
+    if (!fondo) throw Error(`No pude preparar el fondo «${doc.fondo}», así que no pasé nada a la calculadora. Elige otro.`);
+    const r = await enviar(enlace, {arte, fondo, efecto, perfil, enviado: doc.enviado, documento: () => doc, avance, reloj: () => local(Date.now()),
       revisado: () => { const x = revisar(doc, arte); faltan = x.errores.length; return x.limpio; },
       poner: cambios => { for (const [i, hecha] of cambios) doc.tareas[i].hecha = hecha; }});
-    doc.enviado = r.enviado; if (r.conFoto) doc.foto = doc.fondo; anotar(); const n = r.notas; if (r.traidas || n.traidas || n.quitadas.length || r.trajo) { await rearmar(); if (["tareas", "notas", "general"].includes(seccion)) dibujar(); }
-    const que = r.anterior ? `Los datos llegaron, pero la última Brisa que abriste en la calculadora es anterior y no los lee${fotoElegida() ? "; por eso no envié la foto" : ""}. Si ya instalaste la nueva, ábrela una vez y vuelve a guardar.`
-      : r.fallo ? `Tus datos llegaron, pero la foto de fondo no: ${r.fallo}. Después vuelve a guardar.`
-      : `${r.conFoto ? "Tus datos y tu foto" : "Tus datos"} ya están guardados en la calculadora. ${r.sinRecuerdo ? "No pude saber qué versión de Brisa tiene: si al abrirla no los ves, es una anterior." : "Los verás al abrir Brisa."}`;
+    doc.enviado = r.enviado; anotar(); const n = r.notas; if (r.traidas || n.traidas || n.quitadas.length || r.trajo) { await rearmar(); if (["tareas", "notas", "escritorio", "modulos", "general"].includes(seccion)) dibujar(); }
+    const que = r.anterior ? `Los datos llegaron, pero la última Brisa que abriste en la calculadora es anterior y no los lee; por eso no envié tu fondo. Si ya instalaste la nueva, ábrela una vez y vuelve a guardar.`
+      : r.fallo ? `Tus datos llegaron, pero tu escritorio no: ${r.fallo}. Después vuelve a guardar.`
+      : `Tus datos y tu escritorio ya están guardados en la calculadora. ${r.sinRecuerdo ? "No pude saber qué versión de Brisa tiene: si al abrirla no los ves, es una anterior." : "Los verás al abrir Brisa."}`;
     avisar([que, r.traidas ? `Traje ${r.traidas === 1 ? "1 tarea" : `${r.traidas} tareas`} que cambiaste allá.` : "", n.traidas ? `Traje ${n.traidas === 1 ? "1 nota" : `${n.traidas} notas`} que escribiste allá.` : "",
       n.quitadas.length ? `Quité ${n.quitadas.length === 1 ? "1 nota" : `${n.quitadas.length} notas`} que borraste allá.` : "", r.falloNotas ? `Faltaron notas por guardar: ${r.falloNotas}. Vuelve a guardar.` : "", r.trajo ? "Traje los ajustes que cambiaste allá." : "", r.falloAjustes ? `Tus ajustes no llegaron: ${r.falloAjustes}. Vuelve a guardar.` : "", r.falloPerfil ? `Tu foto de perfil no llegó: ${r.falloPerfil}. Vuelve a guardar.` : "", n.sinLugar ? `En la calculadora caben ${TOPES.notas} notas: ${n.sinLugar === 1 ? "1 se quedó" : `${n.sinLugar} se quedaron`} aquí.` : "", faltan ? "Lo marcado en rojo no se guardó allá." : "", r.hora ? "" : "No pude confirmar que el reloj quedó en hora."].filter(Boolean).join(" "), n.quitadas.length ? () => { cambiar(() => doc.notas.push(...n.quitadas.map(texto => ({texto})))); } : null, r.anterior || !!(r.fallo || r.falloNotas || r.falloAjustes || r.falloPerfil)); return !(r.anterior || r.fallo || r.falloNotas || r.falloAjustes || r.falloPerfil);
   } catch (e) { console.error(e); avisar(explicar(e), null, true); }
@@ -282,14 +304,14 @@ async function empezar() {
   for (const t of guardados) { try { doc = leerDocumento(JSON.parse(t)); break; } catch { dañado++; } }
   if (doc && !dañado) await respaldar(guardados[0]);
   if (!doc) doc = await ejemplo();
-  temas = [...arte.temas]; errores = revisar(doc, arte).errores;
+  errores = revisar(doc, arte).errores;
   pantalla = new Pantalla($("pantalla"), {arte, notas: () => { const l = revisar(doc, arte).limpio.notas; return l.map(n => ({nota: doc.notas[n.i], texto: n.texto})); },
     nota: (cual, antes, texto) => {  // una nota escrita, cambiada o borrada en la vista previa
       let n = cual && (doc.notas.includes(cual) ? cual : doc.notas.find(x => limpiarNota(x.texto) === antes)); if (texto === null) { if (n) borrarNota(n); n = null; } else if (n) n.texto = texto; else doc.notas.push(n = {texto});
       doc.ejemplo = false; armado = claveVista(revisar(doc, arte).limpio); alDia(); anotar(); if (seccion === "notas") dibujar(); return n; },
     estado: t => { $("estado").textContent = t; },
-    sistema: v => { doc.sistema = v; armado = claveVista(revisar(doc, arte).limpio); alDia(); anotar(); if (seccion === "general" && !poniendoClave) dibujar(); },
-    recuerdo: m => { doc.recuerdo = m; const t = m[6] === arte.temas.length ? foto?.nombre : arte.temas[m[6]]?.nombre; if (t && t !== doc.fondo) { doc.fondo = t; alDia(); if (seccion === "fondos") dibujar(); } anotar(); },
+    sistema: v => { doc.sistema = v; armado = claveVista(revisar(doc, arte).limpio); alDia(); anotar(); if (["general", "escritorio", "modulos"].includes(seccion) && !poniendoClave) dibujar(); },
+    recuerdo: m => { doc.recuerdo = m; anotar(); },
     tareas: m => { m.forEach((hecha, k) => { const t = doc.tareas[orden[k]]; if (t) t.hecha = hecha; }); alDia(); anotar(); if (seccion === "tareas") dibujar(); }});
   const pulsados = new Map(), bajar = e => { if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && pantalla.escribiendo()) { e.preventDefault(); pantalla.letra(e.key); } else if (!e.metaKey && !e.ctrlKey && !e.altKey && pantalla.numero(e.key) !== undefined) { e.preventDefault(); if (!e.repeat) { pulsados.set(e.key, pantalla.numero(e.key)); pantalla.bajar(pulsados.get(e.key)); } } else if (e.key in TECLAS && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); if (!e.repeat) pantalla.bajar(e.key); } };
   $("pantalla").addEventListener("keydown", bajar); $("pantalla").addEventListener("keyup", e => { if (pulsados.has(e.key)) { pantalla.subir(pulsados.get(e.key)); pulsados.delete(e.key); } else if (e.key in TECLAS) pantalla.subir(e.key); }); $("pantalla").addEventListener("blur", () => { [...pulsados.values(), ...Object.keys(TECLAS)].forEach(k => pantalla.subir(k)); pulsados.clear(); });
@@ -299,7 +321,7 @@ async function empezar() {
   $("pantalla").addEventListener("pointermove", e => { $("pantalla").style.cursor = pantalla.raton(...lugar(e)) ? "none" : ""; }); $("pantalla").addEventListener("pointerdown", e => { if (!e.button) pantalla.raton(...lugar(e), true); });
   $("cuando").onchange = e => { if (e.target.value) { pantalla.hora(+new Date(e.target.value)); rearmar(true); } }; $("ahora").onclick = () => { $("cuando").value = ""; pantalla.hora(null); rearmar(true); };
   addEventListener("dragover", e => e.preventDefault()); addEventListener("drop", e => e.preventDefault());
-  dibujar(); await rearmar(); if (seccion === "fondos") dibujar();
+  dibujar(); await rearmar(); if (["fondos", "escritorio"].includes(seccion)) dibujar();
   if (dañado) avisar(guardados.length > dañado ? "El último guardado estaba dañado. Recuperé la copia anterior." : "No pude leer lo guardado. Empecé con los datos de ejemplo.", null, true);
   $("enviar").onclick = mandar; const ver = e => { usb = e; verCalculadora(); };
   try { conectar = await vigilar(ver); ver(usb); } catch (e) { console.error(e); ver({modo: "sin", conectada: null}); }

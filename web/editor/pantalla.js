@@ -5,7 +5,7 @@ const MHZ = 15e6, COLOR = new Uint32Array(65536);
 for (let v = 0; v < 65536; v++) COLOR[v] = 0xFF000000 | Math.round((v & 31) * 255 / 31) << 16 | Math.round((v >> 5 & 63) * 255 / 63) << 8 | Math.round((v >> 11) * 255 / 31);
 // La calculadora guarda la hora local, en segundos desde 1997
 export const local = ms => Math.floor(ms / 1000) - new Date(ms).getTimezoneOffset() * 60 - 852076800;
-const CAMINO = {horario: ["F3"], tareas: ["F4"], notas: ["F5"], pendientes: ["ArrowRight", "ArrowRight", "ArrowRight", "ArrowDown", "ArrowDown", "Enter"]}, LUGAR = ["curs", "inic", "burb", "anim", "auto", "siem", "soni"], ALPHA = 0x57, SEGUNDA = 0x65, codigo = k => TECLAS[k] ?? k;
+const CAMINO = {horario: ["F3"], tareas: ["F4"], notas: ["F5"], pendientes: ["F1", ...Array(6).fill("ArrowDown"), "Enter"], modulos: ["F1", "Enter"]}, LUGAR = ["curs", "inic", "burb", "anim", "auto", "siem", "soni"], ALPHA = 0x57, SEGUNDA = 0x65, codigo = k => TECLAS[k] ?? k;
 
 const NUMEROS = {0: 0x40, 1: 0x41, 2: 0x31, 3: 0x21, 4: 0x42, 5: 0x32, 6: 0x22, 7: 0x43, 8: 0x33, 9: 0x23, ".": 0x30, "+": 0x11, "-": 0x12, "*": 0x13, "/": 0x14, "^": 0x15, "(": 0x34, ")": 0x24, x: 0x47, X: 0x47};
 
@@ -18,10 +18,10 @@ export class Pantalla {
   }
   hora(ms) { this.desfase = ms === null ? 0 : ms - Date.now(); }
   // sistema: los ajustes. perfil: la foto de usuario. En Ajustes se ve el inicio de sesión; en las demás secciones se entra sin pasar por él
-  cargar(armado, memoria, seccion, {foto = null, sistema = null, perfil = null, escritorio = false} = {}) { this.guardarNota(); Object.assign(this, {armado, foto, memoria, perfil, sistema: {...DE_FABRICA, ...sistema}}); this.encender(escritorio ? [] : seccion === "general" ? null : CAMINO[seccion] ?? []); }
+  cargar(armado, memoria, seccion, {fondo, efecto = null, sistema = null, perfil = null, escritorio = false} = {}) { this.guardarNota(); Object.assign(this, {armado, fondo, efecto, memoria, perfil, sistema: {...DE_FABRICA, ...sistema}}); this.encender(escritorio ? [] : seccion === "general" ? null : CAMINO[seccion] ?? []); }
   encender(camino) {
     const {paginas, prog, inicio, ram, recuerdo, guardado: [, n]} = this.armado, c = this.calc = new Calc({...paginas}, prog, () => local(Date.now() + this.desfase));
-    if (this.foto) c.ponFoto(this.foto); if (this.perfil) { c.ponVariable(PERFIL, this.perfil.datos); c.archiva(PERFIL); }
+    c.ponFoto(this.fondo, 0x20); if (this.efecto) c.ponFoto(this.efecto, 0x2E); if (this.perfil) { c.ponVariable(PERFIL, this.perfil.datos); c.archiva(PERFIL); }
     c.ponVariable(SISTEMA, empacarSistema(camino ? {...this.sistema, cursor: false, inicio: false} : this.sistema));
     c.pc = inicio; if (this.memoria?.length === n) c.ponVariable(recuerdo, this.memoria);
     this.puestas = new Map(); this.avisos.notas().slice(0, CASILLAS.length).forEach(({nota, texto}, i) => { const n = NOTA_ENVIADA + CASILLAS[i]; c.ponVariable(n, empacarNota(texto, this.arte)); c.archiva(n); this.puestas.set(CASILLAS[i], {nota, texto, donde: c.variables[n]}); });
@@ -64,7 +64,7 @@ export class Pantalla {
     this.marcas = marcas;
     // Los ajustes que se cambiaron en el panel de control de la vista previa
     const r = this.armado.ram, v = k => this.calc.ram[0][r[k] - 0xC000]; if (!(this.entro ||= !!(v("enini") || v("viva")))) return;  // todavía no los lee
-    const ahora = {...Object.fromEntries(OPCIONES.map((k, i) => [k, k === "efecto" ? v(LUGAR[i]) : !!v(LUGAR[i])])), clave: v("clave") | this.calc.ram[0][r.clave + 1 - 0xC000] << 8};
+    const ahora = {...Object.fromEntries(OPCIONES.map((k, i) => [k, k === "efecto" ? v(LUGAR[i]) : !!v(LUGAR[i])])), clave: v("clave") | this.calc.ram[0][r.clave + 1 - 0xC000] << 8, apagados: v("mapag")};
     if (Object.keys(ahora).some(k => ahora[k] !== this.sistema[k])) { this.sistema = ahora; this.avisos.sistema({...ahora}); }
   }
   ve(n) { return this.calc.ram[0][this.armado.ram[n] - 0xC000]; }

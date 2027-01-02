@@ -19,11 +19,38 @@ export const horaValida = s => /^([01]\d|2[0-3]):[0-5]\d$/.test(s ?? "");
 // Los ajustes de Brisa que también se cambian desde el editor
 // Lo que se mueve en el escritorio, en el orden que conoce el programa
 export const EFECTOS = ["Ninguno", "Aero: Aurora", "Aero: Pradera", "Aero: Gotas", "Metro: Caligrafía", "Metro: Mata", "Metro: Cintas", "Sigilo: Cromo líquido", "Sigilo: Espinas", "Sigilo: Esquinas"];
-export const DE_FABRICA = {cursor: false, inicio: true, efecto: 1, animaciones: true, directo: true, despierta: false, sonidos: false, clave: 0};
+export const DE_FABRICA = {cursor: false, inicio: true, efecto: 1, animaciones: true, directo: true, despierta: false, sonidos: false, clave: 0, apagados: 0};  // apagados: un bit por cada módulo que no se usa (modulos.js)
 // Los ajustes que trae un respaldo, o null si no trae
-export const ordenarSistema = v => v && typeof v === "object" ? Object.fromEntries(Object.entries(DE_FABRICA).map(([k, d]) => [k, typeof v[k] !== typeof d || typeof d === "number" && !(Number.isInteger(v[k]) && v[k] >= 0 && v[k] < (k === "efecto" ? EFECTOS.length : 65536)) ? d : v[k]])) : null;
+export const ordenarSistema = v => v && typeof v === "object" ? Object.fromEntries(Object.entries(DE_FABRICA).map(([k, d]) => [k, typeof v[k] !== typeof d || typeof d === "number" && !(Number.isInteger(v[k]) && v[k] >= 0 && v[k] < (k === "efecto" ? EFECTOS.length : k === "apagados" ? 256 : 65536)) ? d : v[k]])) : null;
 
-export const vacio = () => ({formato: 2, ejemplo: false, nombre: "", horario: [], tareas: [], pendientes: [], notas: [], fondo: "Paisaje", borradas: [], fotos: [], paisaje: "", recuerdo: null, sistema: null, perfil: "", enviado: null, foto: ""});
+// El escritorio: los accesos directos y los widgets que hay, y dónde va cada uno. En el orden en que los conoce el programa
+export const ACCESOS = [["apps", "Apps"], ["hoy", "Hoy"], ["horario", "Horario"], ["notas", "Notas"], ["tareas", "Tareas"], ["ajustes", "Ajustes"], ["pendientes", "Pendientes"], ["archivos", "Archivos"], ["calculadora", "Cálculos"]].map(([id, nombre]) => ({id, nombre, w: 60, h: 80}));
+export const WIDGETS = [{id: "reloj", nombre: "Reloj y fecha", w: 108, h: 88}, {id: "clase", nombre: "Próxima clase", w: 108, h: 44}, {id: "pendiente", nombre: "Próximo pendiente", w: 108, h: 44},
+  {id: "pomodoro", nombre: "Pomodoro", w: 108, h: 44, modulo: "pomodoro"}, {id: "pecera", nombre: "Pecera", w: 108, h: 88}, {id: "porhacer", nombre: "Tareas por hacer", w: 108, h: 44}, {id: "luna", nombre: "Luna de hoy", w: 108, h: 88}, {id: "mes", nombre: "Este mes", w: 108, h: 88}];  // en el orden en que el programa los conoce
+export const DISENO = {accesos: [["apps", 8, 13], ["hoy", 70, 13], ["horario", 132, 13], ["notas", 8, 95], ["tareas", 70, 95], ["ajustes", 132, 95]].map(([id, x, y]) => ({id, x, y})), widgets: [["reloj", 204, 8], ["clase", 204, 102], ["pendiente", 204, 152]].map(([id, x, y]) => ({id, x, y}))};
+export const TOPE_ACCESOS = 6, ANCHO_ESCRITORIO = 320, ALTO_ESCRITORIO = 205;
+const medida = id => ACCESOS.find(a => a.id === id) ?? WIDGETS.find(a => a.id === id);
+// Si ahí cabe, sin tapar a los demás ni a la barra
+export function cabeEn({id, x, y}, otros) {
+  const {w, h} = medida(id); if (![x, y].every(Number.isInteger) || x < 0 || y < 0 || x + w > ANCHO_ESCRITORIO || y + h > ALTO_ESCRITORIO) return false;
+  return otros.every(o => { const m = medida(o.id); return o.id !== id && (x + w <= o.x || o.x + m.w <= x || y + h <= o.y || o.y + m.h <= y); });
+}
+// El lugar libre más cerca de donde se soltó; null si ya no hay
+export function lugarLibre({id, x, y}, otros) {
+  const {w, h} = medida(id); let mejor = null, menos = Infinity;
+  for (let b = 0; b <= ALTO_ESCRITORIO - h; b++) for (let a = 0; a <= ANCHO_ESCRITORIO - w; a++) { const d = (a - x) ** 2 + (b - y) ** 2; if (d < menos && cabeEn({id, x: a, y: b}, otros)) { menos = d; mejor = {id, x: a, y: b}; } }
+  return mejor;
+}
+// El que trae un respaldo. Lo que no sirve se quita; si no queda nada, o no trae, el de fábrica
+export function ordenarDiseno(v) {
+  const sale = {accesos: [], widgets: []}, todos = []; if (!v || typeof v !== "object") return structuredClone(DISENO);
+  for (const [k, lista, tope] of [["accesos", ACCESOS, TOPE_ACCESOS], ["widgets", WIDGETS, WIDGETS.length]]) for (const a of Array.isArray(v[k]) ? v[k] : []) {
+    if (!a || !lista.some(l => l.id === a.id) || sale[k].length >= tope || !cabeEn(a, todos)) continue; const b = {id: a.id, x: a.x, y: a.y}; sale[k].push(b); todos.push(b);
+  }
+  return todos.length ? sale : structuredClone(DISENO);
+}
+
+export const vacio = () => ({formato: 2, ejemplo: false, nombre: "", horario: [], tareas: [], pendientes: [], notas: [], fondo: "Paisaje", borradas: [], fotos: [], paisaje: "", recuerdo: null, sistema: null, diseno: structuredClone(DISENO), letras: "", dibujo: 1, perfil: "", enviado: null, foto: ""});
 
 const IMAGEN = /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/;
 // Acepta un respaldo de esta app o de versiones anteriores: los exámenes pasan a pendientes y las fórmulas de cada materia, a una nota
@@ -43,7 +70,8 @@ export function leerDocumento(j) {
   if (["Paisaje", "Noche", ...d.fotos.map(x => x.nombre)].includes(j.fondo)) d.fondo = j.fondo;
   if (j.paisaje === "dibujo" || IMAGEN.test(j.paisaje ?? "")) d.paisaje = j.paisaje;
   if (Array.isArray(j.recuerdo) && j.recuerdo.every(n => Number.isInteger(n) && n >= 0 && n < 256)) d.recuerdo = j.recuerdo;
-  d.sistema = ordenarSistema(j.sistema);
+  d.sistema = ordenarSistema(j.sistema); d.diseno = ordenarDiseno(j.diseno); d.dibujo = Number.isInteger(j.dibujo) && j.dibujo >= 0 && j.dibujo < EFECTOS.length ? j.dibujo : d.sistema?.efecto ?? 1;  // dibujo: el efecto que se envía; sistema.efecto es 0 si está apagado
+  if (["claro", "oscuro"].includes(j.letras)) d.letras = j.letras;  // letras: vacío es lo que mejor se lea en ese fondo
   // La foto de usuario: una imagen, el nombre de un dibujo, o nada si no se ha elegido
   if (DIBUJOS.includes(j.perfil) || IMAGEN.test(j.perfil ?? "")) d.perfil = j.perfil;
   d.foto = t(j.foto);  // la última que se usó de fondo: es la que lleva la calculadora

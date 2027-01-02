@@ -16,7 +16,11 @@ lo que escribes ──► datos.js ──► armar.js ──► páginas de memo
 
 **`emulador.js`** solo conoce lo que Brisa usa. Ante una instrucción desconocida se detiene con un error, en lugar de adivinar.
 
-**`fondos.js`** prepara tus fotos: pone encima los iconos y el vidrio, desenfoca lo que queda detrás de las ventanas y reduce todo a 256 colores.
+**`escritorio.js`** sabe qué hay en tu escritorio y dónde. De ahí saca a dónde va cada flecha, los pasos de las ventanas y por dónde crece el efecto, y empaca el fondo para la calculadora.
+
+**`fondos.js`** prepara el fondo: pone encima los iconos y el vidrio, desenfoca lo que queda detrás de las ventanas y reduce todo a 256 colores.
+
+**`modulos.js`** es la lista de módulos. Para agregar uno se escribe su ficha: el nombre, su icono en Apps y, si hace falta, su código. El programa revisa si está encendido antes de mostrarlo.
 
 ## Páginas
 
@@ -28,26 +32,28 @@ lo que escribes ──► datos.js ──► armar.js ──► páginas de memo
 | 3 | Programa: lo común otra vez, y el cursor, el panel de control y el inicio de sesión |
 | 4 | Programa: lo común otra vez, y la Calculadora |
 | 5 | Letras |
-| 6 | Pasos de las animaciones |
-| 7 | Menú, letras del teclado, valores para encender la pantalla y el índice de los dibujos sueltos |
-| 8 | Los datos de fábrica |
-| 9 | La burbuja del Pomodoro: sus colores llena y vacía, y los números |
-| 10 en adelante | Seis páginas por fondo: cinco de la imagen y una de los bordes de la ventana |
-| Las últimas | Lo que no cupo antes: dibujos sueltos, iconos del panel, el fondo limpio del inicio de sesión y los efectos |
+| 6 | Menú, letras del teclado, valores para encender la pantalla y el índice de los dibujos sueltos |
+| 7 | Los datos de fábrica |
+| 8 | La burbuja del Pomodoro: sus colores llena y vacía, y los números |
+| Las últimas | Lo que no cupo antes: los dibujos de Apps y los iconos del panel |
 
-Los dibujos sueltos son los iconos seleccionados y los títulos de las ventanas. `armar.js` los acomoda en lo que sobra al final de cada página, del más grande al más chico, y de cada título guarda solo lo que no es igual a la barra de atrás. Así se ahorraron cuatro páginas en la 1.5.0, que ocupa 20 (328 KB). La 1.6.0 ocupa 22 (360 KB) la 1.7.0, 24 (393 KB), y la 1.8.0, 38 (623 KB): casi todo lo nuevo son los efectos. Nada está comprimido, para que no vaya más lenta.
+Son 12 páginas, unos 197 KB. La 1.7.0 ocupa 24, y la 1.8.0 llegó a 38 cuando llevaba dentro los dos fondos y los nueve efectos. Ahora viven en el editor, y la calculadora solo guarda el fondo y el efecto que elegiste. `armar.js` acomoda los dibujos sueltos en lo que sobra al final de cada página. Nada está comprimido, para que no vaya más lenta.
 
 En la calculadora van hacia abajo desde la que decida el sistema.
 
 El Z80 solo ve una página de programa a la vez. Por eso lo que todos usan (dibujar, leer el teclado, la hora, los datos) está repetido en las cinco, en el mismo lugar: al cambiar de página, el programa sigue corriendo como si nada. En `brisa.asm`, `seccion comun`, y de `seccion 0` a `seccion 4` dicen a dónde va cada parte, y `ensamblador.js` se detiene si una usa algo que está en otra. `llama2` llama a una rutina de la tercera página y vuelve.
 
-## Tu foto de fondo
+## El escritorio
 
-Va aparte del programa, en 22 trozos que pueden quedar en cualquier parte del archivo. Al abrir, Brisa anota dónde está cada uno. Al dibujar ubica la primera fila y sigue de corrido hasta donde termina ese pedazo, en vez de buscar fila por fila. En el emulador, mover el selector tarda 128 ms, contra 123 con un fondo que va dentro del programa.
+El fondo llega ya armado: los iconos, los cristales de los widgets y la barra van pintados en él, cada uno en su lugar, así que moverlos no le cuesta tiempo a la calculadora. Con la imagen viajan los lugares, a dónde va cada flecha, los pasos de las ventanas y los peces de la pecera. Son 24 trozos que pueden quedar en cualquier parte del archivo. Al abrir, Brisa anota dónde está cada uno. Al dibujar ubica la primera fila y sigue de corrido hasta donde termina ese pedazo, en vez de buscar fila por fila.
+
+Hay 14 lugares: seis accesos y ocho widgets. El programa escribe en cada cristal según dónde esté. `mover`, en `escritorio.js`, busca para cada flecha lo que queda más cerca en esa dirección, y si algo queda aislado le abre un camino. Una prueba lo revisa con 400 escritorios al azar.
+
+La pecera mueve dos peces de 32 × 18 puntos, con tres cuadros cada uno y los mismos 256 colores del fondo. La luna se calcula con el promedio entre una luna nueva y la siguiente, 29,53 días: puede adelantarse o atrasarse unas horas.
 
 ## Efectos
 
-Cada efecto es una lista de 72 pasos, y cada paso, unos tramos de hasta 15 puntos con su color y qué tanto cubren. `arte/ramas.py` los prepara a partir de los dibujos de `aero.py`, `enredaderas.py` y `sigilo.py`, y explica el formato. Los tramos van agrupados por el lugar donde caen: uno de los seis iconos, el vidrio del reloj o lo demás.
+El editor guarda los nueve y arma el que elijas para tu escritorio, de 7 a 21 KB. Cada efecto es una lista de 72 pasos, y cada paso, unos tramos de hasta 15 puntos con su color y qué tanto cubren. `arte/ramas.py` saca los puntos de los dibujos de `aero.py`, `enredaderas.py` y `sigilo.py`; `escritorio.js` los parte en pasos y explica el formato. Los tramos van agrupados por el lugar donde caen: uno de los accesos, el vidrio del reloj o lo demás. Brisa no usa un efecto armado para otro acomodo.
 
 El programa no dibuja un paso de un tirón. En cada vuelta de la espera pinta unos pocos tramos y vuelve a mirar el teclado, que en el emulador nunca espera más de 5 milésimas de segundo. Si hay una tecla apretada, o el cursor se mueve, no crece.
 
@@ -79,6 +85,8 @@ Lo que la 1.6.0 pierde al abrir se va en las franjas de vidrio: `grad` pinta un 
 | Clases por día | 7 |
 | Tareas y pendientes | 20 de cada uno |
 | Notas | 20, de hasta 999 signos |
+| Accesos y widgets | 6 accesos, y los widgets que quepan |
+| Módulos | 8 |
 | Fotos en el editor | 3 (en la calculadora, 1) |
 
 ## Lo que se guarda
