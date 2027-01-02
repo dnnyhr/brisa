@@ -19,7 +19,7 @@ export class Calc {
     this.ram = Array.from({length: 8}, () => new Uint8Array(16384));
     this.p6 = codePage & 127; this.p7 = 0x81; this.pe = codePage >> 7; this.pf = 0; this.p20 = 0; this.p3 = 0x0B; this.pg = 0x20; this.variables = {}; this.simbolos = []; this.iy = 0x8B26; this.apps = []; this.gancho = null;
     this.libre = 0x30 << 14; this.bateria = 4; this.apagada = false; this.ei = false;  // sitio libre en la Flash, carga de 0 a 4, y si hay interrupciones
-    this.t = 0; this.keys = new Set(); this.group = 255; this.baja = new Array(8).fill(0); this.done = null;
+    this.t = 0; this.keys = new Set(); this.leidas = new Map(); this.group = 255; this.baja = new Array(8).fill(0); this.done = null;
     this.a = this.f = this.b = this.c = this.d = this.e = this.h = this.l = 0; this.pc = 0x4000; this.sp = 0xFFF0; this.otros = [0, 0, 0, 0, 0, 0]; this.otroAF = 0;
     this.lcd = new Uint16Array(320 * 240); this.dormida = 0; this.reg = {3: 0x1038, 7: 0x133, 0x10: 0x1190, 0x50: 0, 0x51: 239, 0x52: 0, 0x53: 319}; this.idx = 0; this.hi = null; this.hiC = null; this.leidos = 0; this.lectura = {vacias: 2, cambia: false};
     this.row = this.col = 0; this.pixels = 0; this.map();
@@ -53,7 +53,7 @@ export class Calc {
     let v = this.lineas(); for (let i = 0; i < 8; i++) if (this.baja[i] > this.t) v &= ~(1 << i);
     return v;
   }
-  lineas() { let v = 255; for (const k of this.keys) if (k !== ON && !(this.group >> (k >> 4) & 1)) v &= ~(1 << (k & 15)); return v; }
+  lineas() { let v = 255; for (const k of this.keys) if (k !== ON && !(this.group >> (k >> 4) & 1)) { v &= ~(1 << (k & 15)); if (!this.leidas.has(k)) this.leidas.set(k, this.t); } return v; }  // leidas: cuándo vio el programa cada tecla
   // Leer un punto: primero salen unos bytes que no sirven y luego los dos del color. No se sabe con certeza cuántos son en la calculadora real, ni si el rojo y el azul vuelven
   // cambiados; por eso Brisa lo averigua al abrir, y aquí se puede probar de varias maneras. vacias: null es una pantalla que no se deja leer
   lcdLee() {

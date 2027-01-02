@@ -39,7 +39,7 @@ await caso("lo que Brisa no puede mostrar se avisa y no rompe nada", async () =>
 });
 await caso("marcar una tarea desde la calculadora de la vista previa", async () => {
   ver((await guardado()).tareas[0].hecha === false, "empieza pendiente"); if (document.hidden) { informe.push("      (ventana oculta: sin animación, se omite)"); return; }
-  $(".teclas .en").click(); await hasta(() => $(".lista .hecha"), "que se marque en el editor"); ver((await guardado()).tareas[0].hecha, "guardada");
+  $('[data-tecla="ENTER"]').click(); await hasta(() => $(".lista .hecha"), "que se marque en el editor"); ver((await guardado()).tareas[0].hecha, "guardada");
 });
 await caso("pendientes: tipo de la lista o propio, y cuenta los días", async () => {
   await seccion("Pendientes"); boton("Expo", $(".tipos")).click(); ver($(".agregar .tipo").value === "Expo", "pone el tipo"); escribe($(".nuevo"), "Cálculo"); escribe($(".agregar [type=date]"), manana); boton("Agregar").click(); ver($(".lista .plazo").textContent === "en 3 días", "cuenta los días");
@@ -54,12 +54,12 @@ await caso("notas: escribir, signos, quitar y deshacer", async () => {
 await caso("escribir una nota en la vista previa, con el teclado", async () => {
   if (document.hidden) { informe.push("      (ventana oculta: sin animación, se omite)"); return; }
   const p = $("#pantalla"), tecla = async (k, ms = 130) => { p.dispatchEvent(new KeyboardEvent("keydown", {key: k, bubbles: true, cancelable: true})); await espera(60); p.dispatchEvent(new KeyboardEvent("keyup", {key: k, bubbles: true})); await espera(ms); };
-  await seccion("Fondos"); await espera(500); $(".teclas .f5").click(); await espera(1500); await tecla("Enter", 900); const t = "Hola ñandú, 3+2=5 m"; for (const l of t) await tecla(l); await espera(2500);  // sin CLEAR: al cambiar de sección se guarda sola
+  await seccion("Fondos"); await espera(500); $('[data-tecla="GRAPH"]').click(); await espera(1500); await tecla("Enter", 900); const t = "Hola ñandú, 3+2=5 m"; for (const l of t) await tecla(l); await espera(2500);  // sin CLEAR: al cambiar de sección se guarda sola
   await seccion("Notas"); await hasta(() => document.querySelectorAll(".papel").length === 2, "que aparezca en el editor").catch(async () => { throw Error("notas: " + JSON.stringify((await guardado()).notas)); }); ver($$(".papel")[1].value === t, "igual: " + $$(".papel")[1].value);
   $$(".nota .x")[1].click(); await espera(600);
 });
 await caso("apagar y encender la vista previa", async () => {
-  if (document.hidden) return; const hay = () => new Set($("#pantalla").getContext("2d").getImageData(0, 0, 320, 240).data).size; await seccion("Fondos"); await espera(600); $(".teclas .on").click(); await hasta(() => /Presiona ON/.test($("#estado").textContent), "se apaga"); ver(hay() < 8, "pantalla negra"); $(".teclas .on").click(); await espera(1200); ver(!$("#estado").textContent && hay() > 60, "enciende");
+  if (document.hidden) return; const hay = () => new Set($("#pantalla").getContext("2d").getImageData(0, 0, 320, 240).data).size; await seccion("Fondos"); await espera(600); $('[data-tecla="ON"]').click(); await hasta(() => /Presiona ON/.test($("#estado").textContent), "se apaga"); ver(hay() < 8, "pantalla negra"); $('[data-tecla="ON"]').click(); await espera(1200); ver(!$("#estado").textContent && hay() > 60, "enciende");
 });
 await caso("fondos: foto propia, nombre y quitar", async () => {
   await seccion("Fondos"); const c = Object.assign(document.createElement("canvas"), {width: 1600, height: 900}), x = c.getContext("2d"), g = x.createLinearGradient(0, 0, 1600, 900); g.addColorStop(0, "#f80"); g.addColorStop(1, "#08f"); x.fillStyle = g; x.fillRect(0, 0, 1600, 900);

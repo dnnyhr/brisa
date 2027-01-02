@@ -13,7 +13,7 @@ export class Pantalla {
   constructor(lienzo, {arte, recuerdo, tareas, notas, nota, estado, sistema}) {
     this.cx = lienzo.getContext("2d", {alpha: false}); this.img = this.cx.createImageData(320, 240); this.px = new Uint32Array(this.img.data.buffer);
     this.arte = arte; this.avisos = {recuerdo, tareas, notas, nota, estado, sistema}; this.cola = []; this.desfase = 0; this.memoria = null; this.calc = null; this.visto = -1; this.viva = false;
-    const paso = ahora => { requestAnimationFrame(paso); if (this.viva) this.cuadro(ahora); };
+    const paso = ahora => { requestAnimationFrame(paso); if (this.viva) this.cuadro(ahora); this.avisos.teclas?.(this.calc?.keys); };
     requestAnimationFrame(paso);
   }
   hora(ms) { this.desfase = ms === null ? 0 : ms - Date.now(); }
@@ -106,12 +106,12 @@ export class Pantalla {
   bajar(k) {
     const c = this.calc; if (!c) return; if (c.done !== null) { if (k === "Enter" || k === ON) this.encender(); return; }
     if (c.apagada) { if (k === ON) { c.enciende(); c.keys.clear(); this.viva = true; this.antes = performance.now(); this.visto = -1; this.avisos.estado(""); } return; }
-    c.keys.add(codigo(k));
+    c.leidas.delete(codigo(k)); c.keys.add(codigo(k));
   }
-  // La suelta cuando el programa ya la vio: si estaba dibujando, un toque corto se perdería
+  // La suelta cuando el programa ya la vio: si estaba dibujando, un toque corto se perdería. Una que no se usa ahí se suelta una décima después, con el programa ya desocupado: así no se junta con la siguiente
   subir(k) {
-    const c = this.calc, q = codigo(k), fin = performance.now() + 2000; if (!c?.keys.has(q)) return;
-    const v = n => c.ram[0][this.armado.ram[n] - 0xC000], flecha = q < 4 && v("curs") && v("pvis"), mira = () => { if (c !== this.calc || q === ON || flecha && v("pace") || v("tec") || v("tecn") === (q >> 4 << 3 | q & 7) || performance.now() > fin) c.keys.delete(q); else setTimeout(mira, flecha ? 5 : 20); }; if (flecha) mira(); else setTimeout(mira, 60);
+    const c = this.calc, q = codigo(k), fin = performance.now() + 2000; let libre = 0; if (!c?.keys.has(q)) return;
+    const v = n => c.ram[0][this.armado.ram[n] - 0xC000], flecha = q < 4 && v("curs") && v("pvis"), mira = () => { if (c !== this.calc || q === ON || this.atento() && ++libre > 5 || flecha && v("pace") || c.t - (c.leidas.get(q) ?? Infinity) > .1 * MHZ || v("tec") || v("tecn") === (q >> 4 << 3 | q & 7) || performance.now() > fin) c.keys.delete(q); else setTimeout(mira, flecha ? 5 : 20); }; if (flecha) mira(); else setTimeout(mira, 60);
   }
 }
 export {TECLAS, ON};

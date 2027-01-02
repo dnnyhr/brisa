@@ -7,6 +7,7 @@ import {leer, respaldar, guardar, exportar, nativo} from "./almacen.js";
 import {vigilar, compatible, abrirEnlace} from "./calculadora.js";
 import {enviar, explicar} from "./enviar.js";
 import {Pantalla, TECLAS, ON, local} from "./pantalla.js";
+import {ponerTeclado} from "./teclado.js";
 import {prepararFoto, prepararPaisaje, prepararPerfil, temaDeFoto, hojaDePerfil, pintarPerfil} from "./fotos.js";
 import {verHorario} from "./horario.js";
 
@@ -292,10 +293,7 @@ async function empezar() {
     tareas: m => { m.forEach((hecha, k) => { const t = doc.tareas[orden[k]]; if (t) t.hecha = hecha; }); alDia(); anotar(); if (seccion === "tareas") dibujar(); }});
   const pulsados = new Map(), bajar = e => { if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && pantalla.escribiendo()) { e.preventDefault(); pantalla.letra(e.key); } else if (!e.metaKey && !e.ctrlKey && !e.altKey && pantalla.numero(e.key) !== undefined) { e.preventDefault(); if (!e.repeat) { pulsados.set(e.key, pantalla.numero(e.key)); pantalla.bajar(pulsados.get(e.key)); } } else if (e.key in TECLAS && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); if (!e.repeat) pantalla.bajar(e.key); } };
   $("pantalla").addEventListener("keydown", bajar); $("pantalla").addEventListener("keyup", e => { if (pulsados.has(e.key)) { pantalla.subir(pulsados.get(e.key)); pulsados.delete(e.key); } else if (e.key in TECLAS) pantalla.subir(e.key); }); $("pantalla").addEventListener("blur", () => { [...pulsados.values(), ...Object.keys(TECLAS)].forEach(k => pantalla.subir(k)); pulsados.clear(); });
-  for (const [t, k, clase, l] of [["▲", "ArrowUp", "ar", "Arriba"], ["◀", "ArrowLeft", "iz", "Izquierda"], ["▶", "ArrowRight", "de", "Derecha"], ["▼", "ArrowDown", "ab", "Abajo"], ["apps", "m", "ap", "APPS, abre el menú"], ["clear", "Escape", "cl", "CLEAR, volver"], ["enter", "Enter", "en", "ENTER, abrir"], ["del", "Delete", "dl", "DEL, borrar"], ["on", ON, "on", "ON, apagar o encender"],
-    ["f1", "F1", "f1", "F1, menú"], ["f2", "F2", "f2", "F2, archivos"], ["f3", "F3", "f3", "F3, horario"], ["f4", "F4", "f4", "F4, tareas"], ["f5", "F5", "f5", "F5, notas"]])
-    $("teclas").append(h("button", {type: "button", className: clase, ariaLabel: l, onpointerdown: e => { if (e.button) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); $("pantalla").focus({preventScroll: true}); pantalla.bajar(k); }, onpointerup: () => pantalla.subir(k), onpointercancel: () => pantalla.subir(k),
-      onclick: e => { if (!e.detail) { pantalla.bajar(k); pantalla.subir(k); } }}, t));
+  pantalla.avisos.teclas = ponerTeclado($("teclas"), $("pantalla"), pantalla);
   // Con el cursor encendido, el ratón lo lleva
   const lugar = e => { const c = $("pantalla"), r = c.getBoundingClientRect(); return [(e.clientX - r.left - c.clientLeft) * 320 / c.clientWidth, (e.clientY - r.top - c.clientTop) * 240 / c.clientHeight]; };
   $("pantalla").addEventListener("pointermove", e => { $("pantalla").style.cursor = pantalla.raton(...lugar(e)) ? "none" : ""; }); $("pantalla").addEventListener("pointerdown", e => { if (!e.button) pantalla.raton(...lugar(e), true); });
