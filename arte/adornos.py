@@ -46,14 +46,14 @@ def hoja(x, y, largo, ancho, giro, dobla, color):
 
 def planta(x, y):
     s = '<ellipse cx="26" cy="83" rx="22" ry="4.500" fill="url(#a_piso)"/>'
-    for v in ((26, 58, 42, 6.5, -62, -8, "a_hojc"), (26, 58, 42, 6.5, 62, 8, "a_hojc"), (26, 58, 47, 7, -36, -7, "a_hojb"), (26, 58, 46, 7, 38, 8, "a_hojb"), (26, 58, 54, 7, -13, -5, "a_hojb"), (26, 58, 52, 7, 16, 6, "a_hojb"),
+    for v in ((26, 58, 36, 6.2, -61, -7, "a_hojc"), (26, 58, 36, 6.2, 61, 7, "a_hojc"), (26, 58, 47, 7, -36, -7, "a_hojb"), (26, 58, 46, 7, 38, 8, "a_hojb"), (26, 58, 54, 7, -13, -5, "a_hojb"), (26, 58, 52, 7, 16, 6, "a_hojb"),
               (25, 59, 33, 6.5, -50, -6, "a_hoja"), (27, 59, 34, 6.5, 50, 7, "a_hoja"), (26, 60, 42, 7.5, -24, -5, "a_hoja"), (26, 60, 41, 7.5, 26, 6, "a_hoja"), (26, 60, 46, 7.5, 1, 3, "a_hoja")):
         s += hoja(*v)
     s += '<path d="M12.500 60h27l-3.300 21.500q-.4 2.500-3 2.500h-14.400q-2.600 0-3-2.500z" fill="url(#a_mac)"/><path d="M12.500 60h27l-.6 4h-25.800z" fill="#02345c" fill-opacity=".35"/>'
     s += '<rect x="10.500" y="55.500" width="31" height="7" rx="3" fill="url(#a_bor)" stroke="#0a5590" stroke-opacity=".7" stroke-width=".6"/><rect x="13" y="56.300" width="26" height="2.200" rx="1.100" fill="#fff" fill-opacity=".75"/>'
     s += '<path d="M17 66l1.700 12.500" stroke="#fff" stroke-opacity=".75" stroke-width="1.800" stroke-linecap="round"/>'
     s += "".join('<circle cx="%s" cy="%s" r="%s" fill="#dff8ff" fill-opacity=".9" stroke="#1a7a3a" stroke-opacity=".5" stroke-width=".4"/><circle cx="%s" cy="%s" r=".5" fill="#fff"/>' % (a, b, r, a - .4, b - .5) for a, b, r in ((17, 32, 1.5), (34, 29, 1.3), (27, 22, 1.2), (38, 44, 1.3)))
-    return '<g transform="translate(%s %s)">%s</g>' % (x, y, s)
+    return '<g transform="translate(%s %s)">%s</g>' % (x + 12, y, s)  # las hojas salen 12 puntos a cada lado de la maceta
 
 
 def gotas(t):
@@ -131,5 +131,5 @@ def piezas(layer):
     una = layer("<defs>%s</defs>" % DEFS + "".join(lava(i % 6 * 53, i // 6 * 90, i) for i in range(LAVA["cuadros"])) + planta(106, 90))
     dos, tres = [layer("<defs>%s</defs>" % DEFS + "".join(f(i % 4 * 74, i // 4 * 74, i) for i in range(5))) for f in (disco, vinil)]
     parte = lambda px, t, por, px_, py_: [f for i in range(t["cuadros"]) for f in corta(px, i % por * px_ + t["parte"][0], i // por * py_ + t["parte"][1], *t["parte"][2:])]
-    return ({"planta": corta(una, 106, 90, 52, 88), "lava": corta(una, 0, 0, 52, 88), "disco": corta(dos, 0, 0, 72, 72), "vinil": corta(tres, 0, 0, 72, 72)},
+    return ({"planta": corta(una, 106, 90, 76, 88), "lava": corta(una, 0, 0, 52, 88), "disco": corta(dos, 0, 0, 72, 72), "vinil": corta(tres, 0, 0, 72, 72)},
             {"lava": {**LAVA, "datos": parte(una, LAVA, 6, 53, 90)}, **{k: {**t, "datos": parte(px, t, 4, 74, 74)} for k, t, px in (("disco", DISCO, dos), ("vinil", VINIL, tres))}})

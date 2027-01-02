@@ -4,7 +4,7 @@ import {armar, claveDe, empacar, empacarPerfil, huellaClave, DE_FABRICA, EFECTOS
 import {leerDocumento, revisar, vacio, limpiarTexto, limpiarNota, fechaValida, TOPES, TIPOS, DIBUJOS, DISENO} from "../nucleo/datos.js";
 import {fondoDeFoto, muestra} from "../nucleo/fondos.js";
 import {empacarFondo, empacarEfecto} from "../nucleo/escritorio.js";
-import {conColores, colorPara, coloresDe, COLORES} from "../nucleo/tonos.js";
+import {conColores, colorPara, ofrece, COLORES} from "../nucleo/tonos.js";
 import {conAdornos, renglones, FRASE} from "../nucleo/adornos.js";
 import {MODULOS, escritorioVisible} from "../nucleo/modulos.js";
 import {leer, respaldar, guardar, exportar, nativo} from "./almacen.js";
@@ -41,7 +41,7 @@ const claveVista = limpio => JSON.stringify([{...limpio, notas: limpio.notas.map
 const fondos = () => [...arte.fondos, ...doc.fotos], elFondo = () => fondos().find(f => f.nombre === doc.fondo) ?? arte.fondos[0], puntosDe = f => rgbs.get(f.imagen ?? f.nombre), visible = () => escritorioVisible(doc.diseno, ajustes().apagados), letrasEn = f => letrasDe(f, puntosDe(f), visible(), doc.letras);
 async function prepararFondos() { let nuevos = false; for (const f of fondos()) if (!puntosDe(f)) { rgbs.set(f.imagen ?? f.nombre, await rgbDe(f)); nuevos = true; } if (doc.retrato && !rgbs.has(doc.retrato)) { rgbs.set(doc.retrato, await puntosDeRetrato(doc.retrato)); nuevos = true; } return nuevos; }
 // El arte de Brisa con los colores que le tocan a ese fondo, y con los adornos de quien lo usa
-const deVerdad = f => Object.fromEntries(Object.keys(COLORES).map(k => [k, colorPara(doc.colores[k], puntosDe(f))])), arteDe = f => conAdornos(conColores(arte, deVerdad(f)), {foto: rgbs.get(doc.retrato), frase: doc.frase});
+const deVerdad = f => Object.fromEntries(Object.keys(COLORES).map(k => [k, colorPara(doc.colores[k], puntosDe(f), k)])), arteDe = f => conAdornos(conColores(arte, deVerdad(f)), {foto: rgbs.get(doc.retrato), frase: doc.frase});
 // El fondo y el efecto que van a la calculadora: dependen de dónde está cada cosa en el escritorio
 let hechos = {};
 function armarEscritorio() {
@@ -139,9 +139,9 @@ const VISTAS = {
     return [cabeza("Escritorio", "Pon lo que uses y acomódalo a tu gusto. Llega a la calculadora con «Guardar cambios», sin volver a instalar Brisa.", h("button", {type: "button", id: "de-fabrica", disabled: JSON.stringify(doc.diseno) === JSON.stringify(DISENO), onclick: () => cambiar(() => { doc.diseno = copia(DISENO); }, "Volví al acomodo de fábrica.")}, "Como venía")),
       h("section", {className: "tarjeta escritorio"}, rgb ? verEscritorio({arte: arteDe(f), diseno: doc.diseno, apagados: ajustes().apagados, letras, rgb, avisar, cambiar: (fn, deshacer) => fn ? cambiar(() => { doc.diseno = copia(doc.diseno); fn(doc.diseno); }, deshacer) : dibujar()}) : h("p", {className: "nada"}, "Preparando tu fondo…")),
       deAdorno(),
-      h("section", {className: "tarjeta colores"}, h("h2", {}, "Colores"), h("p", {}, "Cambia lo que es azul en Brisa. La claridad de cada color se queda igual, para que todo se siga leyendo."),
+      h("section", {className: "tarjeta colores"}, h("h2", {}, "Colores"), h("p", {}, "Cambia lo que es azul en Brisa, y el verde del botón Menú. La claridad de cada color se queda igual, para que todo se siga leyendo."),
         h("div", {className: "botones"}, h("button", {type: "button", ariaPressed: String(Object.values(doc.colores).every(v => v === "fondo")), onclick: () => cambiar(() => { for (const k in COLORES) doc.colores[k] = "fondo"; })}, "Todo según el fondo"), h("button", {type: "button", ariaPressed: String(Object.values(doc.colores).every(v => !v)), onclick: () => cambiar(() => { doc.colores = {...COLORES}; })}, "Todo como siempre")),
-        rgb ? [["ventanas", "Ventanas y widgets"], ["barra", "Barra de tareas"], ["efecto", "Efecto"]].map(([k, t]) => filaDeColor(k, t, coloresDe(rgb))) : null),
+        rgb ? [["ventanas", "Ventanas y widgets"], ["barra", "Barra de tareas"], ["boton", "Botón Menú"], ["efecto", "Efecto"]].map(([k, t]) => filaDeColor(k, t, ofrece(k, rgb))) : null),
       h("section", {className: "tarjeta"}, h("h2", {}, "Letras de los iconos"), h("div", {className: "botones"}, [["", "Automáticas"], ["claro", "Claras"], ["oscuro", "Oscuras"]].map(([v, t]) => h("button", {type: "button", ariaPressed: String(doc.letras === v), onclick: () => cambiar(() => { doc.letras = v; })}, t)))),
       h("section", {className: "tarjeta"}, h("h2", {}, "Efecto"), h("div", {className: "botones"}, botonEfecto(0)),
       FAMILIAS.map(f => h("div", {className: "familia", role: "group", ariaLabel: f}, h("h3", {}, f), h("div", {className: "botones"}, EFECTOS.flatMap((t, v) => t.startsWith(f + ": ") ? [botonEfecto(v)] : [])))),

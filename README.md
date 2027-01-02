@@ -20,7 +20,7 @@
 | ![Escritorio](docs/escritorio.png) | **Escritorio.** Reloj con segundero, tu clase de ahora con los minutos que le quedan, o la próxima, y lo que tienes pendiente con los días que faltan. |
 | ![Inicio de sesión](docs/inicio.png) | **Inicio de sesión.** Tu foto, tu nombre y el mismo fondo de tu escritorio. Puede pedir una clave de hasta 8 números, y se puede quitar. La foto se cambia desde el editor. |
 | ![Widgets](docs/widgets.png) | **Widgets.** La luna de hoy, una pecera, el mes, el Pomodoro y lo que te falta por hacer. Tú eliges cuáles van, y dónde. |
-| ![Colores y adornos](docs/colores.png) | **Colores y adornos.** Las ventanas, la barra y el efecto toman el color de tu fondo, o el que elijas. De adorno hay un portarretratos con tu foto, una frase tuya, una planta, una lámpara de lava, un CD y un vinil. |
+| ![Colores y adornos](docs/colores.png) | **Colores y adornos.** Las ventanas, la barra, el botón Menú y el efecto toman el color de tu fondo, o el que elijas. De adorno hay un portarretratos con tu foto, una frase tuya, una planta, una lámpara de lava, un CD y un vinil. |
 | ![Horario](docs/horario.png) | **Horario.** Abre en el día de hoy y recorre la semana. |
 | ![Tareas](docs/tareas.png) | **Tareas.** ENTER las marca como hechas, y el editor se entera. |
 | ![Pendientes](docs/pendientes.png) | **Pendientes.** Pruebas, expos, trabajos, eventos o el tipo que escribas, con su descripción y los días que faltan. |

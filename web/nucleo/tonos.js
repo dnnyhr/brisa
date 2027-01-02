@@ -18,7 +18,7 @@ export function aRgb(L, C, H) {
 const deHex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)), aHex = c => "#" + c.map(v => v.toString(16).padStart(2, "0")).join(""), lejos = (a, b) => Math.abs((a - b + 540) % 360 - 180), vuelta = a => (a % 360 + 360) % 360;
 const a565 = c => Math.round(c[0] * 31 / 255) << 11 | Math.round(c[1] * 63 / 255) << 5 | Math.round(c[2] * 31 / 255), de565 = v => [(v >> 11) * 255 / 31, (v >> 5 & 63) * 255 / 63, (v & 31) * 255 / 31];
 
-export const COLORES = {ventanas: "", barra: "", efecto: ""};  // "" el de siempre, "fondo" el que pida el fondo, o uno como #3a7d44
+export const COLORES = {ventanas: "", barra: "", boton: "", efecto: ""};  // "" el de siempre, "fondo" el que pida el fondo, o uno como #3a7d44
 export const ordenarColores = v => Object.fromEntries(Object.keys(COLORES).map(k => [k, typeof v?.[k] === "string" && /^(fondo|#[0-9a-f]{6})$/.test(v[k]) ? v[k] : ""]));
 
 // Los colores que más se notan en una foto, del más al menos: hasta tres, distintos entre sí. De una foto gris sale un gris
@@ -37,7 +37,9 @@ export function coloresDe(rgb) {
   }
   const r = salen.length ? salen.map(s => s.color) : ["#8a9099"]; vistos.set(rgb, r); return r;
 }
-export const colorPara = (valor, rgb) => valor === "fondo" ? coloresDe(rgb)[0] : valor;
+// Los que se ofrecen para cada cosa. El botón prefiere el segundo, para no perderse en la barra
+export const ofrece = (cosa, rgb) => { const [uno, dos, ...mas] = coloresDe(rgb); return cosa === "boton" && dos ? [dos, uno, ...mas] : coloresDe(rgb); };
+export const colorPara = (valor, rgb, cosa) => valor === "fondo" ? ofrece(cosa, rgb)[0] : valor;
 
 // Un color elegido: su tono y qué tan fuerte es junto al azul de Brisa. Uno muy oscuro también oscurece la barra
 const tonoDe = hex => { const [L, C, H] = aLch(...deHex(hex)); return {H, k: Math.min(1.35, C / .125), baja: Math.min(0, L - .5) * .7}; };
@@ -47,13 +49,16 @@ const pinta = (L, C, t, baja = 0) => { const M = Math.max(0, L + baja * Math.min
 // Cuánto tiene de azul de Brisa: nada en el verde del Menú, en la X ni en los grises
 const azul = (C, H) => C < .004 ? 0 : Math.max(0, Math.min(1, (H - 188) / 14, (288 - H) / 14));
 
+// Y cuánto del verde del botón Menú
+const verde = (C, H) => C < .004 ? 0 : Math.max(0, Math.min(1, (H - 95) / 10, (175 - H) / 14));
+
 // Una capa de 4 bytes por punto, color ya multiplicado y opacidad. deja(i): cuánto cambia ese punto, de 0 a 1
-function capa(datos, t, {baja = 0, deja = null} = {}) {
+function capa(datos, t, {baja = 0, deja = null, parte = azul} = {}) {
   const o = Uint8Array.from(datos), hechos = new Map();
   for (let i = 0; i < o.length; i += 4) {
     const a = o[i + 3]; if (!a) continue; const fuerza = deja ? deja(i / 4) : 1; if (!fuerza) continue;
     const v = [0, 1, 2].map(k => Math.min(255, Math.round(o[i + k] * 255 / a))), n = v[0] << 16 | v[1] << 8 | v[2]; let c = hechos.get(n);
-    if (!c) { const [L, C, H] = aLch(...v), w = azul(C, H), q = w ? pinta(L, C, t, baja) : v; c = v.map((x, k) => x + (q[k] - x) * w); hechos.set(n, c); }
+    if (!c) { const [L, C, H] = aLch(...v), w = parte(C, H), q = w ? pinta(L, C, t, baja) : v; c = v.map((x, k) => x + (q[k] - x) * w); hechos.set(n, c); }
     for (let k = 0; k < 3; k++) o[i + k] = Math.min(a, Math.round((v[k] + (c[k] - v[k]) * fuerza) * a / 255));
   }
   return o;
@@ -84,9 +89,9 @@ function efecto(e, hex) {
 
 // El arte de Brisa con esos colores (ya resueltos: "" o #rrggbb). Lo demás de Brisa lo usa igual que el original
 const listos = new Map(), DE_VIDRIO = ["reloj", "cristal", "mes", "pomodoro", "porhacer", "marco", "planta", "lava", "vinil"];
-export function conColores(arte, {ventanas, barra, efecto: brilla}) {
-  if (!ventanas && !barra && !brilla) return arte; const clave = ventanas + barra + "," + brilla; if (listos.has(clave) && listos.get(clave).de === arte) return listos.get(clave).arte;
-  const v = ventanas && tonoDe(ventanas), b = barra && tonoDe(barra), perezoso = f => { let r; return () => r ??= f(); };
+export function conColores(arte, {ventanas, barra, boton, efecto: brilla}) {
+  if (!ventanas && !barra && !boton && !brilla) return arte; const clave = [ventanas, barra, boton, brilla].join(); if (listos.has(clave) && listos.get(clave).de === arte) return listos.get(clave).arte;
+  const v = ventanas && tonoDe(ventanas), b = barra && tonoDe(barra), m = boton && tonoDe(boton), perezoso = f => { let r; return () => r ??= f(); };
   const piezas = perezoso(() => {
     const p = {...arte.piezas}; if (v) {
       for (const k of DE_VIDRIO) p[k] = capa(p[k], v);
@@ -95,6 +100,10 @@ export function conColores(arte, {ventanas, barra, efecto: brilla}) {
     if (b) {  // los iconos de la barra se quedan como son: es barra lo que se parece a una columna sin icono
       const o = p.barra, xs = arte.lugares.barra.map(l => l[1]), lisa = Math.round((xs[0] + xs[1]) / 2);
       p.barra = capa(o, b, {baja: b.baja, deja: i => { const x = i % 320, y = (i - x) / 320, r = (y * 320 + lisa) * 4; return xs.some(c => Math.abs(x - c) < 14) ? Math.max(0, 1 - Math.max(...[0, 1, 2].map(k => Math.abs(o[i * 4 + k] - o[r + k]))) / 40) : 1; }});
+    }
+    if (m) {  // sale de la barra original, para no confundir el botón con una barra que ahora es verde, y solo suma lo que cambia
+      const o = arte.piezas.barra, c = capa(o, {...m, k: m.k * .8}, {parte: verde, baja: m.baja, deja: i => { const x = i % 320, y = (i - x) / 320; return +(x < 88 && y > 6 && y < 36); }});
+      p.barra = Uint8Array.from(p.barra, (v, i) => i % 4 === 3 ? v : Math.max(0, Math.min(o[i | 3], v + c[i] - o[i])));
     }
     return p;
   }), adornos = perezoso(() => v ? Object.fromEntries(Object.entries(arte.adornos).map(([k, a]) => [k, a.datos && k !== "disco" ? {...a, datos: capa(a.datos, v)} : a])) : arte.adornos), capas = perezoso(() => v ? {...arte.capas, marco: capa(arte.capas.marco, v)} : arte.capas);

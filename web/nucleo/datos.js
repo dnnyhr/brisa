@@ -29,7 +29,7 @@ export const ACCESOS = [["apps", "Apps"], ["hoy", "Hoy"], ["horario", "Horario"]
 export const WIDGETS = [{id: "reloj", nombre: "Reloj y fecha", w: 108, h: 88}, {id: "clase", nombre: "Próxima clase", w: 108, h: 44}, {id: "pendiente", nombre: "Próximo pendiente", w: 108, h: 44},
   {id: "pomodoro", nombre: "Pomodoro", w: 108, h: 44, modulo: "pomodoro"}, {id: "pecera", nombre: "Pecera", w: 108, h: 88}, {id: "porhacer", nombre: "Tareas por hacer", w: 108, h: 44}, {id: "luna", nombre: "Luna de hoy", w: 108, h: 88}, {id: "mes", nombre: "Este mes", w: 108, h: 88},
   // Los de adorno: el programa no los cuenta entre los lugares, así que las flechas no se detienen en ellos
-  ...[["foto", "Portarretratos", 108, 88], ["frase", "Frase", 108, 44], ["planta", "Planta", 52, 88], ["lava", "Lámpara de lava", 52, 88], ["disco", "CD", 72, 72], ["vinil", "Vinil", 72, 72]].map(([id, nombre, w, h]) => ({id, nombre, w, h, adorno: true}))];  // en el orden en que el programa los conoce
+  ...[["foto", "Portarretratos", 108, 88], ["frase", "Frase", 108, 44], ["planta", "Planta", 76, 88], ["lava", "Lámpara de lava", 52, 88], ["disco", "CD", 72, 72], ["vinil", "Vinil", 72, 72]].map(([id, nombre, w, h]) => ({id, nombre, w, h, adorno: true}))];  // en el orden en que el programa los conoce
 export const DISENO = {accesos: [["apps", 8, 13], ["hoy", 70, 13], ["horario", 132, 13], ["notas", 8, 95], ["tareas", 70, 95], ["ajustes", 132, 95]].map(([id, x, y]) => ({id, x, y})), widgets: [["reloj", 204, 8], ["clase", 204, 102], ["pendiente", 204, 152]].map(([id, x, y]) => ({id, x, y}))};
 export const TOPE_ACCESOS = 6, ANCHO_ESCRITORIO = 320, ALTO_ESCRITORIO = 205;
 const medida = id => ACCESOS.find(a => a.id === id) ?? WIDGETS.find(a => a.id === id);
@@ -50,7 +50,9 @@ export const seUsan = d => d.accesos.length + d.widgets.filter(w => !medida(w.id
 export function ordenarDiseno(v) {
   const sale = {accesos: [], widgets: []}, todos = []; if (!v || typeof v !== "object") return structuredClone(DISENO);
   for (const [k, lista, tope] of [["accesos", ACCESOS, TOPE_ACCESOS], ["widgets", WIDGETS, WIDGETS.length]]) for (const a of Array.isArray(v[k]) ? v[k] : []) {
-    if (!a || !lista.some(l => l.id === a.id) || sale[k].length >= tope || !cabeEn(a, todos)) continue; const b = {id: a.id, x: a.x, y: a.y}; sale[k].push(b); todos.push(b);
+    if (!a || !lista.some(l => l.id === a.id) || sale[k].length >= tope) continue;
+    const b = cabeEn(a, todos) ? {id: a.id, x: a.x, y: a.y} : medida(a.id).adorno && !todos.some(t => t.id === a.id) && [a.x, a.y].every(Number.isInteger) ? lugarLibre(a, todos) : null; if (!b) continue;  // un adorno se recorre al hueco más cercano
+    sale[k].push(b); todos.push(b);
   }
   return seUsan(sale) ? sale : structuredClone(DISENO);
 }

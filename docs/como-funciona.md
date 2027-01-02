@@ -20,7 +20,7 @@ lo que escribes ──► datos.js ──► armar.js ──► páginas de memo
 
 **`fondos.js`** prepara el fondo: pone encima los iconos y el vidrio, desenfoca lo que queda detrás de las ventanas y reduce todo a 256 colores.
 
-**`tonos.js`** saca del fondo hasta tres colores que combinan y tiñe con ellos lo que es azul. Trabaja en OKLCH, que separa la claridad del tono, y deja la claridad como estaba para que todo se lea igual. Lo verde, lo rojo, lo blanco y el cromo no cambian.
+**`tonos.js`** saca del fondo hasta tres colores que combinan y tiñe con ellos lo que es azul, y el verde del botón Menú. Trabaja en OKLCH, que separa la claridad del tono, y deja la claridad como estaba para que todo se lea igual. Lo demás que es verde, lo rojo, lo blanco y el cromo no cambian.
 
 **`adornos.js`** pone la foto en el portarretratos y escribe la frase con las letras de Brisa.
 

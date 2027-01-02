@@ -3,8 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {maquina, fondoDe, cambio, arte} from "./maquina.js";
 import {TECLAS} from "../web/nucleo/emulador.js";
-import {DISENO} from "../web/nucleo/datos.js";
-import {conColores, coloresDe, aLch, ordenarColores} from "../web/nucleo/tonos.js";
+import {DISENO, ordenarDiseno} from "../web/nucleo/datos.js";
+import {conColores, coloresDe, colorPara, aLch, ordenarColores} from "../web/nucleo/tonos.js";
 import {conAdornos, renglones} from "../web/nucleo/adornos.js";
 const reloj = i => (i % 320 - 257) ** 2 + ((i / 320 | 0) - 42) ** 2 < 31 ** 2, distintos = (a, b) => a.reduce((n, v, i) => n + (v !== b[i] && !reloj(i)), 0);
 const vive = (m, n) => { for (; n; n--) m.idle(1); return m; }, acaba = m => { for (let n = 0; n < 20000 && m.v("efest") === 0; n++) m.idle(1); return m; };
@@ -53,7 +53,7 @@ test("sin un efecto completo el fondo se ve igual, ya terminado; y da lo mismo d
 });
 
 test("los colores cambian lo azul sin cambiar su claridad, y sin elegir ninguno todo queda como siempre", () => {
-  assert.equal(conColores(arte, {ventanas: "", barra: "", efecto: ""}), arte); assert.deepEqual(ordenarColores({ventanas: "fondo", barra: "rojo", efecto: "#12ab3f"}), {ventanas: "fondo", barra: "", efecto: "#12ab3f"});
+  assert.equal(conColores(arte, {ventanas: "", barra: "", boton: "", efecto: ""}), arte); assert.deepEqual(ordenarColores({ventanas: "fondo", barra: "rojo", efecto: "#12ab3f"}), {ventanas: "fondo", barra: "", boton: "", efecto: "#12ab3f"});
   for (const f of arte.fondos) { const c = coloresDe(f.rgb); assert.ok(c.length >= 1 && c.length <= 3 && c.every(v => /^#[0-9a-f]{6}$/.test(v))); } assert.deepEqual(coloresDe(new Uint8Array(230400).fill(120)), ["#8a9099"], "una foto gris da gris");
   const rojo = conColores(arte, {ventanas: "#c8402c", barra: "#2f8f4a", efecto: ""}), de = v => aLch((v >> 11) * 255 / 31, (v >> 5 & 63) * 255 / 63, (v & 31) * 255 / 31), casa = quieta(fondoDe()), otra = quieta(fondoDe("Paisaje", DISENO, 0, rojo)); let azules = 0, mal = 0;
   for (const z of [casa, otra]) z.press("F2"); const a = casa.foto(), b = otra.foto(); for (let y = 36; y < 190; y++) for (let x = 14; x < 300; x++) { const p = de(a[y * 320 + x]), q = de(b[y * 320 + x]); if (Math.abs(p[0] - q[0]) > .09) mal++; if (p[1] > .05 && p[2] > 215 && p[2] < 260) { azules++; if (q[2] > 180 && q[2] < 290 && q[1] > .05) mal++; } }
@@ -73,9 +73,20 @@ test("los adornos: la frase y la foto se ven, y la lámpara, el CD y el vinil se
 test("el efecto pasa por detrás de la planta, la lámpara y los discos, que se siguen moviendo sin romperlo", () => {
   const d = {accesos: DISENO.accesos.slice(0, 1), widgets: [["lava", 10, 110], ["disco", 80, 120], ["planta", 160, 110], ["vinil", 240, 120]].map(([id, x, y]) => ({id, x, y}))};
   for (const cual of [2, 8]) {
-    const f = fondoDe("Paisaje", d, cual), m = mueve(f), fin = quieta(f).foto(); assert.ok([...f.efecto ? fondoDeCerca(f, 160, 110, 52, 88) : []].some(Boolean), "no pasa por detrás de la planta");
+    const f = fondoDe("Paisaje", d, cual), m = mueve(f), fin = quieta(f).foto(); assert.ok([...f.efecto ? fondoDeCerca(f, 160, 110, 76, 88) : []].some(Boolean), "no pasa por detrás de la planta");
     acaba(m); vive(m, 300); const gira = (x, y) => [[23, 130, 26, 45], [102, 142, 28, 28], [262, 142, 28, 28]].some(([a, b, w, h]) => x >= a && x < a + w && y >= b && y < b + h); let n = 0; m.foto().forEach((v, i) => { if (v !== fin[i] && !gira(i % 320, i / 320 | 0)) n++; }); assert.equal(n, 0, `efecto ${cual}`);
   }
+});
+test("el botón Menú cambia solo, sin tocar la barra, y las letras siguen blancas", () => {
+  const antes = arte.piezas.barra, {barra} = conColores(arte, {ventanas: "", barra: "", boton: "#d94f8a", efecto: ""}).piezas; let rosas = 0, verdes = 0;
+  for (let y = 0; y < 40; y++) for (let x = 0; x < 320; x++) { const i = (y * 320 + x) * 4, [L, C, H] = aLch(barra[i], barra[i + 1], barra[i + 2]), cambia = [0, 1, 2, 3].some(k => barra[i + k] !== antes[i + k]); if (x > 88 || y < 7 || y > 35) assert.ok(!cambia, `cambió la barra en ${x},${y}`); else if (barra[i + 3] === 255 && C > .08) { if (H > 330 || H < 30) rosas++; if (H > 110 && H < 160) verdes++; } if (Math.min(...antes.subarray(i, i + 3)) === 255) assert.ok(!cambia); }
+  assert.ok(rosas > 600 && !verdes, `${rosas} rosas, ${verdes} verdes`);
+  const sola = conColores(arte, {ventanas: "", barra: "#57a303", boton: "", efecto: ""}).piezas.barra, dos = conColores(arte, {ventanas: "", barra: "#57a303", boton: "#3695cd", efecto: ""}).piezas.barra; for (let y = 0; y < 40; y++) for (let x = 0; x < 320; x++) if (x < 8 || x > 84 || y < 9 || y > 32) for (let k = 0; k < 4; k++) assert.equal(dos[(y * 320 + x) * 4 + k], sola[(y * 320 + x) * 4 + k], `el botón se sale en ${x},${y}`);
+  const rgb = arte.fondos[0].rgb; assert.notEqual(colorPara("fondo", rgb, "boton"), colorPara("fondo", rgb, "barra"), "se distingue de la barra");
+});
+test("ningún adorno sale cortado, y uno guardado donde ya no cabe se recorre", () => {
+  for (const [id, w, h] of [["planta", 76, 88], ["lava", 52, 88], ["disco", 72, 72], ["vinil", 72, 72]]) { const p = arte.piezas[id]; assert.equal(p.length, w * h * 4); for (let y = 0; y < h; y++) for (const x of [0, w - 1]) assert.ok(p[(y * w + x) * 4 + 3] < 90, `${id} llega a la orilla en ${x},${y}`); for (let x = 0; x < w; x++) for (const y of [0, h - 1]) assert.ok(p[(y * w + x) * 4 + 3] < 90, `${id} llega a la orilla en ${x},${y}`); }
+  const d = ordenarDiseno({accesos: [{id: "apps", x: 8, y: 13}], widgets: [{id: "planta", x: 268, y: 100}]}); assert.deepEqual(d.widgets, [{id: "planta", x: 244, y: 100}]);
 });
 // Qué puntos de ese cuadro cambian por el efecto
 function fondoDeCerca(f, x, y, w, h) { const {nacen} = f.q.efecto; return Array.from({length: w * h}, (_, i) => nacen.has((y + (i / w | 0)) * 320 + x + i % w)); }
